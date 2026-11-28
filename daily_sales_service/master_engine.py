@@ -175,8 +175,19 @@ def _daily_digikala_price(conn, variant, master, as_of=None):
     from .digikala_auto_link import parts_for
     physical_count=(sum(q for _,q in parts_for(conn,variant["variant_id"],master["id"]))
                     if master is not None else 0)
-    if master is not None and physical_count==1 and int(master["sale_price_toman"] or 0)>0:
-        return int(master["sale_price_toman"]),"قیمت تعریف‌شده کالای تکی"
+    if master is not None and physical_count==1:
+        # Explicit, narrow SKU-level dated price for DIA singles. Only read
+        # if no variant-specific dated price / catalog price was configured.
+        # Bundles never use per-piece prices for an entire pack.
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='master_sku_sale_price_history'").fetchone():
+            dated_sku=conn.execute("""SELECT price_toman FROM master_sku_sale_price_history
+                WHERE master_id=? AND effective_date<=?
+                ORDER BY effective_date DESC LIMIT 1""",
+                (int(master["id"]),as_of or date.today().isoformat())).fetchone()
+            if dated_sku is not None:
+                return int(dated_sku[0]),"قیمت تاریخ‌دار کالای تکی"
+        if int(master["sale_price_toman"] or 0)>0:
+            return int(master["sale_price_toman"]),"قیمت تعریف‌شده کالای تکی"
     for field,label in (
         ("promotion_price_rial","قیمت تخفیفی فهرست دیجی‌کالا"),
         ("list_price_rial","قیمت فهرست دیجی‌کالا"),
