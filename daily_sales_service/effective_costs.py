@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS master_cost_history(
 );
 CREATE INDEX IF NOT EXISTS idx_master_cost_dates
  ON master_cost_history(category,subtype,size,effective_date);
+CREATE TABLE IF NOT EXISTS master_sku_cost_history (
+ master_id INTEGER NOT NULL REFERENCES master_products(id),
+ effective_date TEXT NOT NULL,
+ cost_toman INTEGER NOT NULL CHECK(cost_toman>=0),
+ recorded_at TEXT NOT NULL,
+ PRIMARY KEY(master_id,effective_date)
+);
+CREATE INDEX IF NOT EXISTS idx_master_sku_cost_dates
+ ON master_sku_cost_history(master_id,effective_date);
 """
 
 def today():
@@ -75,6 +84,18 @@ def schedule_cost(conn,category,subtype,size,cost,effective_date):
 
 def dated_cost(conn,sku,as_of=None):
     date_key=valid_date(as_of or today())
+    # A product-specific dated cost supersedes the category-wide DIA default.
+    # No backdated edit changes the immutable cost snapshot of posted sales.
+    master_id=sku.get("id")
+    if master_id is not None and conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='master_sku_cost_history'"
+    ).fetchone():
+        special=conn.execute("""SELECT cost_toman FROM master_sku_cost_history
+             WHERE master_id=? AND effective_date<=?
+             ORDER BY effective_date DESC LIMIT 1""",
+             (int(master_id),date_key)).fetchone()
+        if special is not None:
+            return int(special[0])
     category,subtype,size=sku["category"],sku.get("subtype",""),sku["size"]
     # Explicit size-specific cost > default "*" rule, using most recent effective date.
     for candidate in (size,"*"):
