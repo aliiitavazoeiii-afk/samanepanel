@@ -158,6 +158,16 @@ def _plan(conn):
     return result
 
 def run(conn,apply=False):
+    # The spoken breakdown contains three lines without explicit quantities.
+    # Previously drafted defaults (L black+stripe 1, M navy+navy 2,
+    # XL black+white 1) are NOT confirmed facts. Do not ever apply them.
+    if apply:
+        raise ImportErrorDetail(
+            "ثبت مسدود است: تعداد BLK-24 سایز L، N-NVY سایز M، "
+            "و BLK-WH سایز XL صریحاً مشخص نشده است. "
+            "همچنین تاریخ دقیق سایر فروش‌ها را نمی‌توان به روز ۱۵ آبان نسبت داد.")
+    print("UNCONFIRMED_COUNTS: BLK-24 L; N-NVY M; BLK-WH XL")
+    print("PREVIEW_ESTIMATES_ONLY_NOT_APPROVED_FOR_POSTING")
     # Must validate and compute previews before writing.
     plan=_plan(conn)
     gross=sum(x["packs"]*x["unit_price_toman"] for x in plan)
