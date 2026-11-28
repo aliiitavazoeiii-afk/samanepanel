@@ -51,6 +51,24 @@ def _sold_rows(conn,day):
                      "unit_price":r["price_toman"],"gross":gross,"fee":fee,
                      "cogs":cogs,"net":gross-fee,
                      "profit":gross-fee-cogs if cogs is not None else None})
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dia_aban_manual_backfill'").fetchone():
+        for item in conn.execute("SELECT * FROM dia_aban_manual_backfill WHERE sale_date=?",(day,)):
+            r=dict(item)
+            packs=int(r["packs"])
+            unit_price=int(r["unit_price_toman"])
+            unit_fee=int(r["unit_fee_toman"])
+            unit_cost=r["unit_cost_toman"]
+            rows.append({
+                "brand":"شورت زنانه دیا","size":r["size"],
+                "colors":"فروش تجمیعی تاریخی؛ جزئیات اجزا در سند حسابرسی",
+                "title":r["title"],"code":r["row_key"],
+                "source":"manual","qty":packs,"units":int(r["units"]),
+                "unit_price":unit_price,"gross":packs*unit_price,
+                "fee":packs*unit_fee,
+                "cogs":None if unit_cost is None else packs*int(unit_cost),
+                "net":packs*(unit_price-unit_fee),
+                "profit":None if unit_cost is None else packs*(unit_price-unit_fee-int(unit_cost)),
+            })
     return rows
 
 def _summary(rows):
@@ -69,7 +87,8 @@ def _money(value):
     return "نامشخص" if value is None else fmt(value)
 
 def _source_label(source):
-    return {"seller":"خانه","khorshid":"خورشید","digikala":"انبار دیجی‌کالا"}.get(source,source)
+    return {"seller":"خانه","khorshid":"خورشید","digikala":"انبار دیجی‌کالا",
+            "manual":"ثبت تاریخی؛ بدون تغییر موجودی"}.get(source,source)
 
 def _file_form(day,source="seller"):
     body='<section class="m2-card m2-dk-upload">'
@@ -134,6 +153,10 @@ def daily_page(conn,sale_date="",brand="",size="",saved="",deleted=""):
     body+=f'<div class="m2-dk-daybar"><h3>صورت فروش {jalali_label(day)}</h3><form method="get" action="{ROOT}/" class="m2-fields">'
     body+=f'<div><label>انتخاب روز (شمسی)</label>{jalali_picker(requested_day,today())}</div><div><button type="submit" class="m2-btn">نمایش روز</button></div></form></div>'
     recent=[r[0] for r in conn.execute("SELECT DISTINCT sale_date FROM sales ORDER BY sale_date DESC LIMIT 8")]
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dia_aban_manual_backfill'").fetchone():
+        manual_dates=[r[0] for r in conn.execute(
+            "SELECT DISTINCT sale_date FROM dia_aban_manual_backfill ORDER BY sale_date DESC LIMIT 8")]
+        recent=sorted(set(recent)|set(manual_dates),reverse=True)[:8]
     if recent:
         body+='<div class="m2-dk-size-filter"><small>صورت‌های ثبت‌شده:</small>'
         for recent_day in recent:
@@ -146,7 +169,13 @@ def daily_page(conn,sale_date="",brand="",size="",saved="",deleted=""):
         body+='</div>'
         return page_with_style("فروش روزانه دیجی‌کالا",body+JALALI_ASSETS)
     body+=_cards(stats)
-    body+=(f'<form class="m2-dk-delete" method="post" action="{ROOT}/day/delete" '
+    if any(r["source"]=="manual" for r in sold):
+        if day=="2026-11-06":
+            body+='<div class="m2-msg">توجه: این صورت شامل فروش تجمیعی ۱ تا ۱۵ آبان دیاست. تاریخ ۱۵ آبان فقط محل نمایش تجمیع ماهانه است؛ روز واقعی تک‌تک این فروش‌ها معلوم نیست. هیچ کسر انبار جدیدی برای این ثبت تاریخی انجام نشده.</div>'
+        else:
+            body+='<div class="m2-msg">فروش تاریخی ثبت‌شده دیا برای ۵ آبان؛ این ثبت برای جلوگیری از کسر دوباره موجودی، گردش انبار جدید ندارد.</div>'
+    if any(r["source"]!="manual" for r in sold):
+        body+=(f'<form class="m2-dk-delete" method="post" action="{ROOT}/day/delete" '
            'onsubmit="return confirm(&quot;صورت ثبت‌شده این روز حذف شود؟ موجودی و طلب روز برگشت می‌خورند و حذف در تاریخچه ثبت می‌شود.&quot;)">'
            f'<input type="hidden" name="sale_date" value="{e(day)}">'
            f'<input type="hidden" name="confirm_date" value="{e(day)}">'
