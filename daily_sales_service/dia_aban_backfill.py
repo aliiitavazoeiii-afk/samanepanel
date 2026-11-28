@@ -31,9 +31,8 @@ DETAILS=(
  ("triple_L_period","L",43,350000,("black","white","navy"),False),
  ("triple_XL_period","XL",20,360000,("black","white","navy"),False),
  ("triple_XXL_period","XXL",22,370000,("black","white","navy"),False),
- ("navy_M","M",2,180000,("navy",),False),
  ("navy_XL","XL",2,180000,("navy",),False),
- ("black_XL","XL",2,180000,("black",),False),
+ ("black_XL","XL",1,180000,("black",),False),
  ("black_XXL","XXL",2,180000,("black",),False),
  ("blackblack_XXL","XXL",3,300000,("black","black"),False),
  ("blackstripe_L","L",1,300000,("black","stripe"),False),
@@ -42,7 +41,7 @@ DETAILS=(
  ("whitestripe_XL","XL",2,300000,("white","stripe"),False),
  ("bwstripe_L","L",2,350000,("black","white","stripe"),False),
  ("bwstripe_XL","XL",2,360000,("black","white","stripe"),False),
- ("navynavy_M","M",2,300000,("navy","navy"),False),
+ ("navynavy_M","M",1,300000,("navy","navy"),False),
  ("navynavy_XL","XL",2,300000,("navy","navy"),False),
  ("blackwhite_L","L",3,300000,("black","white"),False),
  ("blackwhite_XL","XL",1,300000,("black","white"),False),
@@ -151,33 +150,26 @@ def _plan(conn):
           unit_cost_toman=unit_cost if cost_known else None,
           components_json=json.dumps(dict(sorted(components.items()))),
           created_at=now()))
-    assert sum(x["packs"] for x in result)==126
-    assert sum(x["units"] for x in result)==344
+    assert sum(x["packs"] for x in result)==122
+    assert sum(x["units"] for x in result)==339
     assert sum(x["packs"] for x in result if x["is_exact_day"])==11
     assert sum(x["packs"] for x in result if x["row_key"].startswith("triple_"))==96
     return result
 
 def run(conn,apply=False):
-    # The spoken breakdown contains three lines without explicit quantities.
-    # Previously drafted defaults (L black+stripe 1, M navy+navy 2,
-    # XL black+white 1) are NOT confirmed facts. Do not ever apply them.
-    if apply:
-        raise ImportErrorDetail(
-            "ثبت مسدود است: تعداد BLK-24 سایز L، N-NVY سایز M، "
-            "و BLK-WH سایز XL صریحاً مشخص نشده است. "
-            "همچنین تاریخ دقیق سایر فروش‌ها را نمی‌توان به روز ۱۵ آبان نسبت داد.")
-    print("UNCONFIRMED_COUNTS: BLK-24 L; N-NVY M; BLK-WH XL")
-    print("PREVIEW_ESTIMATES_ONLY_NOT_APPROVED_FOR_POSTING")
-    # Must validate and compute previews before writing.
+    # Quantities omitted after '/' mean ONE pack, as the seller confirmed:
+    # BLACK XL=1, BLACK+STRIPE L=1, NAVY+NAVY M=1, BLACK+WHITE XL=1.
+    # There is NO separate navy-M single-pack sale in the supplied list.
     plan=_plan(conn)
     gross=sum(x["packs"]*x["unit_price_toman"] for x in plan)
     fees=sum(x["packs"]*x["unit_fee_toman"] for x in plan)
-    cost=sum(x["packs"]*x["unit_cost_toman"] for x in plan if x["unit_cost_toman"] is not None)
+    cost=sum(x["packs"]*x["unit_cost_toman"] for x in plan
+             if x["unit_cost_toman"] is not None)
     missing=[x["row_key"] for x in plan if x["unit_cost_toman"] is None]
     print("DIA_BACKFILL_PREVIEW_BATCH",BATCH)
     print("PERIOD",START,"through",END,"EXACT_DATE_ONLY",DAY5)
-    print("TOTAL_PACKS",sum(x["packs"] for x in plan),"PHYSICAL_PIECES",sum(x["units"] for x in plan),
-          "TOTAL_LINES",len(plan))
+    print("TOTAL_PACKS",sum(x["packs"] for x in plan),"PHYSICAL_PIECES",
+          sum(x["units"] for x in plan),"TOTAL_LINES",len(plan))
     print("TOTAL_GROSS_TOMAN",gross,"FEES_TOMAN",fees,"KNOWN_COST_TOMAN",cost,
           "UNKNOWN_COST_LINES",missing)
     for r in plan:
@@ -185,21 +177,27 @@ def run(conn,apply=False):
               "ACTUAL_DAY_KNOWN",bool(r["is_exact_day"]),"PACKS",r["packs"],
               "PRICE",r["unit_price_toman"],"PIECES",r["units"],
               "MASTER_PARTS",r["components_json"])
-    print("STOCK_AND_MASTER_VARIANT_MAPPINGS_WILL_REMAIN_UNCHANGED")
-    print("AGGREGATED_PERIOD_LINES_ARE_BUCKETED_AT_NOV_06_FOR_MONTHLY_REPORTING_ONLY")
+    print("CURRENT_STOCK_REMAINS_UNCHANGED; HISTORICAL_STOCK_RECONCILIATION_NEEDED")
+    print("UNKNOWN_DAILY_DATES: PERIOD_TOTALS_BUCKETED_AT_NOV_06_ONLY_FOR_MONTH_REPORT")
     if not apply:
         print("DIA_BACKFILL_DRY_RUN_OK; nothing saved")
         return
-    # Preflight every requested line; duplicates are blocked in one write lock.
     conn.execute("BEGIN IMMEDIATE")
     try:
-        conn.executescript(SCHEMA)  # NB executescript auto commits: schema creation before lock required.
-    except Exception:
-        if conn.in_transaction:conn.execute("ROLLBACK")
-        raise
-    try:
-        if conn.execute("SELECT COUNT(*) FROM dia_aban_manual_backfill WHERE batch_key=?",(BATCH,)).fetchone()[0]:
-            raise ImportErrorDetail("تکرار ثبت؛ این دسته قبلاً ثبت شده است.")
+        # Revalidate under the same write lock: no duplicate known sales or
+        # supplier/marketplace records can slip in after the dry-run.
+        fresh=_plan(conn)
+        keys=("batch_key","row_key","sale_date","size","packs","units",
+              "unit_price_toman","unit_fee_toman","unit_cost_toman",
+              "components_json")
+        if [tuple(x[k] for k in keys) for x in plan] != [
+                tuple(x[k] for k in keys) for x in fresh]:
+            raise ImportErrorDetail("اطلاعات بین پیش‌نمایش و ثبت تغییر کرده است.")
+        # Execute each DDL within this transaction; executescript() would
+        # COMMIT automatically and defeat the one-shot atomicity guarantee.
+        for statement in SCHEMA.split(";"):
+            if statement.strip():
+                conn.execute(statement)
         conn.executemany("""INSERT INTO dia_aban_manual_backfill
            (batch_key,row_key,sale_date,period_start,period_end,is_exact_day,title,size,
             packs,units,unit_price_toman,unit_fee_toman,unit_cost_toman,components_json,created_at)
@@ -209,7 +207,8 @@ def run(conn,apply=False):
     except Exception:
         if conn.in_transaction:conn.execute("ROLLBACK")
         raise
-    print("DIA_ABAN_BACKFILL_SAVED_OK",len(plan),"packs",sum(x["packs"] for x in plan))
+    print("DIA_ABAN_BACKFILL_SAVED_OK",len(plan),"packs",sum(x["packs"] for x in plan),
+          "gross",gross)
 
 def main():
     parser=argparse.ArgumentParser()
