@@ -71,11 +71,9 @@ def _discover(conn):
             variants.append((vid,int(parts[0][0]),p["title"]))
             seen.add(vid)
     variants.sort()
-    sizes_with_variants={mid for _,mid,_ in variants}
-    if sizes_with_variants!=set(master_map):
-        missing=[f'{m["code"]}:{m["size"]}' for mid,m in master_map.items()
-                 if mid not in sizes_with_variants]
-        raise ImportErrorDetail("برای همه چهار کالا، کد فروش تک‌عددی معتبر پیدا نشد: "+", ".join(missing))
+    # A size may have a valid physical SKU without a currently linked
+    # marketplace listing. Its per-SKU dated price still applies when a
+    # matching single-unit listing is connected later.
     # Refuse if conflicting effective price exists on the desired boundary
     # for any single variant; do not erase operator history.
     same_day=conn.execute("""SELECT variant_id,price_toman FROM dk_dated_sale_prices
@@ -145,6 +143,12 @@ def apply(conn):
             recorded_at TEXT NOT NULL,
             PRIMARY KEY(master_id,effective_date))""")
         conn.execute(AUDIT_SCHEMA)
+        conn.execute("""CREATE TABLE IF NOT EXISTS master_sku_sale_price_history (
+            master_id INTEGER NOT NULL REFERENCES master_products(id),
+            effective_date TEXT NOT NULL,
+            price_toman INTEGER NOT NULL CHECK(price_toman>0),
+            recorded_at TEXT NOT NULL,
+            PRIMARY KEY(master_id,effective_date))""")
         for mid,master in master_map.items():
             old_cost=dated_cost(conn,master,"2026-11-25")
             conn.execute("""INSERT INTO master_sku_cost_history
@@ -153,6 +157,12 @@ def apply(conn):
               ON CONFLICT(master_id,effective_date) DO UPDATE SET
               cost_toman=excluded.cost_toman, recorded_at=excluded.recorded_at""",
               (mid,EFFECTIVE,COST_TOMAN,stamp))
+            conn.execute("""INSERT INTO master_sku_sale_price_history
+              (master_id,effective_date,price_toman,recorded_at)
+              VALUES (?,?,?,?)
+              ON CONFLICT(master_id,effective_date) DO UPDATE SET
+                price_toman=excluded.price_toman,recorded_at=excluded.recorded_at""",
+              (mid,EFFECTIVE,SELL_TOMAN,stamp))
             conn.execute("""INSERT INTO dia_target_price_audit
                 (batch_key,master_id,variant_id,effective_date,sale_price_toman,cost_toman,
                  before_price_toman,before_cost_toman,recorded_at)
