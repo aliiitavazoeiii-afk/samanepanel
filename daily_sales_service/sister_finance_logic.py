@@ -169,6 +169,35 @@ def sale_lines(conn,channel=None,from_date=None,to_date=None,limit=None,include_
                  "net":gross-fees,"profit":gross-fees-cost if cost is not None else None,
                  "kind":source,"category":r["category"],
                  "business":_business_for_category(r["category"])})
+    # Manually reconciled historical DIA DigiKala sales are period totals.
+    # Their stock was already physically reconciled: reporting these rows does
+    # NOT create marketplace sales rows or deduct inventory a second time.
+    if channel in (None,"digikala") and conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dia_aban_manual_backfill'"
+    ).fetchone():
+        sql="""SELECT * FROM dia_aban_manual_backfill WHERE 1=1"""
+        args=[]
+        if start:sql+=" AND sale_date>=?";args.append(start)
+        if end:sql+=" AND sale_date<=?";args.append(end)
+        for r in conn.execute(sql,args):
+            r=dict(r)
+            packs=int(r["packs"])
+            price=int(r["unit_price_toman"])
+            fee=int(r["unit_fee_toman"])
+            cost=r["unit_cost_toman"]
+            title=r["title"]
+            lines.append({
+                "source":"digikala",
+                "sale_id":"dia-manual:"+r["batch_key"]+":"+r["row_key"],
+                "sale_date":r["sale_date"],"title":title,
+                "packs":packs,"units":int(r["units"]),
+                "gross":packs*price,"fees":packs*fee,
+                "cogs":packs*int(cost) if cost is not None else None,
+                "net":packs*(price-fee),
+                "profit":packs*(price-fee-int(cost)) if cost is not None else None,
+                "kind":"digikala-manual-aggregate" if not r["is_exact_day"] else "digikala-manual-day",
+                "category":"شورت زنانه دیا","business":"دیا",
+            })
     if include_invoices and channel in (None,"mold"):
         # One recognized sale per dispatched invoice; drafts are not revenue.
         sql="""SELECT i.id,i.invoice_date,c.name,
