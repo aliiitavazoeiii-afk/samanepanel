@@ -295,6 +295,73 @@ def all_sales(channel:str="",from_date:str="",to_date:str="",conn=Depends(conn_d
     body+='</section>'
     return page_with_style("گزارش جامع فروش",body)
 
+def business_report_snapshot(conn,start,end):
+    """One read-only reconciliation view: same source as sales, cash and invoices.
+
+    Financial sales and cash are deliberately different. Business cash has
+    unknown position until its opening balance is reconciled; unknown payouts
+    and mixed SKU mappings are never assigned to a business speculatively.
+    """
+    from .effective_costs import valid_date
+    from .sister_business_cash_v1 import BUSINESSES,business_snapshot,unallocated_summary
+    start,end=valid_date(start),valid_date(end)
+    if start>end:raise ImportErrorDetail("شروع بازه بعد از پایان است.")
+    by_label={x["business"]:x for x in business_sales_report(conn,from_date=start,to_date=end)}
+    cash_by_code={x["code"]:x for x in business_snapshot(conn)}
+    expense_rows=conn.execute("""SELECT business_code,COUNT(*) AS count,
+         COALESCE(SUM(amount_toman),0) AS amount
+         FROM sister_manual_outgoings
+         WHERE kind='expense' AND cancelled_at IS NULL
+           AND business_code IS NOT NULL AND paid_on>=? AND paid_on<=?
+         GROUP BY business_code""",(start,end))
+    expenses={r["business_code"]:dict(r) for r in expense_rows}
+    known_labels={"mold":"قالب","dia":"دیا","darma":"دارما","bodyguard":"بادیگارد"}
+    results=[]
+    for code,label in BUSINESSES:
+        record=by_label.get(known_labels[code])
+        position=cash_by_code[code]
+        other_expense=int(expenses.get(code,{}).get("amount",0))
+        profit=record["profit"] if record else 0
+        results.append({
+            "code":code,"label":label,
+            "orders":int(record["orders"]) if record else 0,
+            "packs":int(record["packs"]) if record else 0,
+            "units":int(record["units"]) if record else 0,
+            "gross":int(record["gross"]) if record else 0,
+            "fees":int(record["fees"]) if record else 0,
+            "cogs_known":int(record["cogs_known"]) if record else 0,
+            "shipping":int(record["shipping"]) if record else 0,
+            "unknown_cost_lines":int(record["unknown_cost_lines"]) if record else 0,
+            "sales_profit":profit,
+            "other_expenses":other_expense,
+            "profit_after_expenses":(profit-other_expense if profit is not None else None),
+            "cash_inflow":position["inflow"],
+            "cash_outflow":position["outflow"],
+            "cash_balance":position["cash_toman"],
+            "cash_reserve":position["reserve_toman"],
+            "cash_available":position["available_toman"],
+            "opening_date":position["opening_date"],
+        })
+    extra=[x for x in by_label.values() if x["business"] not in set(known_labels.values())]
+    missing=unallocated_summary(conn)
+    return {"from_date":start,"to_date":end,"cash_as_of":today(),
+            "businesses":results,
+            "unmapped_sales":[{"label":x["business"],"gross":x["gross"],
+                               "units":x["units"],"orders":x["orders"]}
+                              for x in extra],
+            "unallocated_receipts_count":missing["receipts_count"],
+            "unallocated_receipts_toman":missing["receipts_toman"],
+            "unallocated_outgoings_count":missing["outgoings_count"],
+            "unallocated_outgoings_toman":missing["outgoings_toman"]}
+
+@router.get(ROOT+"/api/business-report.json")
+def business_report_api(start:str,end:str,conn=Depends(conn_dep)):
+    from fastapi import HTTPException
+    try:
+        return JSONResponse(business_report_snapshot(conn,start,end))
+    except (ImportErrorDetail,ValueError) as exc:
+        raise HTTPException(status_code=400,detail=str(exc))
+
 @router.get(ROOT+"/api/sister-finance.json")
 def finance_json(conn=Depends(conn_dep)):
     return JSONResponse(overview(conn))
