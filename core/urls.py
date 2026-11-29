@@ -125,6 +125,7 @@ urlpatterns = [
     path("finance/sales/", sister_sales.digikala_proxy, {"tail": "finance/sales"}, name="sister_finance_sales"),
     path("finance/accounts/action/", finance_center_v97.accounts_action, name="finance_accounts_action"),
     path("payments/", sister_sales.digikala_proxy, {"tail": "finance/movements"}, name="payments"),
+    path("finance/business-cash/", sister_sales.digikala_proxy, {"tail": "finance/business-cash"}, name="sister_business_cash"),
     path("finance/legacy/", finance_center_v97.finance_home, name="legacy_finance"),
     path("finance/legacy-accounts/", finance_center_v97.accounts, name="legacy_finance_accounts"),
     path("payments/legacy/", business_tools_v91.payments, name="legacy_payments"),
