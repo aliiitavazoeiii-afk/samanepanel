@@ -223,3 +223,15 @@ def api_sales_overview(start:str,end:str,channel:str="",conn=Depends(conn_dep)):
 # Defined after page/auth helpers to allow master UI reuse without circular imports.
 from .master_v2_api import router as master_router
 app.include_router(master_router)
+
+# Ensure the special three-size mold order POST is mounted on the public app.
+# This route was absent from app.routes at the earlier production smoke check.
+# No bookkeeping happens at registration time.
+_MOLD_DAILY_POST = ROOT + "/platforms/mold/daily/add"
+if not any(
+    getattr(route, "path", None) == _MOLD_DAILY_POST
+    and "POST" in getattr(route, "methods", set())
+    for route in app.routes
+):
+    from .platform_api import add_mold_daily
+    app.add_api_route(_MOLD_DAILY_POST, add_mold_daily, methods=["POST"])
