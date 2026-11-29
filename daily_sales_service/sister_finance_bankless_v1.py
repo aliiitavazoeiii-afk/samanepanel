@@ -49,8 +49,10 @@ def received_total(conn):
         SELECT COALESCE(SUM(amount_toman),0)
         FROM sister_unallocated_receipts WHERE cancelled_at IS NULL""").fetchone()[0])
 
-def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note=""):
+def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note="",business_code=""):
     from .sister_finance_logic import PLATFORM_KEYS,platform_balances
+    from .sister_business_cash_v1 import validate_business
+    business_code=validate_business(business_code)
     val=money(amount)
     if val<=0:
         raise ImportErrorDetail("مبلغ دریافتی باید بزرگ‌تر از صفر باشد.")
@@ -91,8 +93,8 @@ def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note=""
                 "مبلغ دریافتی بیشتر از مانده طلب است. مانده: "+
                 f"{int(balance):,}"+" تومان.")
         row=conn.execute("""INSERT INTO sister_unallocated_receipts
-           (party_id,amount_toman,movement_date,reference,note,request_key,created_at)
-           VALUES(?,?,?,?,?,?,?)""",(pid,val,day,reference,note,key,now()))
+           (party_id,amount_toman,movement_date,reference,note,request_key,created_at,business_code)
+           VALUES(?,?,?,?,?,?,?,?)""",(pid,val,day,reference,note,key,now(),business_code))
         conn.execute("COMMIT")
         return int(row.lastrowid)
     except Exception:
