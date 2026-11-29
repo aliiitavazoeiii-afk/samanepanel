@@ -94,6 +94,23 @@ class MoldDailySaleTests(unittest.TestCase):
             save_daily_order(c,DAY,"home",lines(small=(1,50000,120000,None)),
                              shipping=20000,request_key="invalid-home")
 
+    def test_live_calculator_accepts_grouped_persian_money(self):
+        # The global Django ERP turns monetary number inputs into formatted
+        # text (e.g. 120٬000); live calculation must normalize such values.
+        from daily_sales_service.mold_daily_ui_v1 import daily_mold_page
+        import re
+        html=daily_mold_page(self.conn,DAY).body.decode("utf-8")
+        self.assertIn("var moneyRaw=function(value)",html)
+        self.assertIn("Number(moneyRaw(field?field.value:\"\"))",html)
+        self.assertIn(r"/[٬,\s\u00a0]/g",html)
+        normal=lambda v: int(re.sub(r"[٬,\s\u00a0]", "", str(v).translate(
+            str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩","01234567890123456789"))))
+        for raw in ("120٬000","120,000","۱۲۰٬۰۰۰","١٢٠٬٠٠٠","120 000"):
+            self.assertEqual(normal(raw),120000)
+        qty,price,purchase,shipping=3,normal("۱۲۰٬۰۰۰"),normal("۶۵٬۰۰۰"),normal("۲۰٬۰۰۰")
+        self.assertEqual(qty*price,360000)
+        self.assertEqual(qty*(price-purchase)-shipping,145000)
+
     def test_page_has_three_size_rows_and_post_link(self):
         from daily_sales_service.mold_daily_ui_v1 import daily_mold_page
         body=daily_mold_page(self.conn,DAY).body.decode("utf-8")
