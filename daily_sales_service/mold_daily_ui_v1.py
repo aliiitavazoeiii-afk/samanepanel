@@ -53,8 +53,8 @@ def daily_mold_page(conn,day=""):
     for size,key in SIZES:
         body+='<tr><th>'+e(size)+'</th>'
         body+='<td><input name="qty_'+key+'" type="number" min="0" max="100000" value="0" required></td>'
-        body+='<td><input name="purchase_'+key+'" type="number" min="0" placeholder="بهای خرید" required></td>'
-        body+='<td><input name="sale_'+key+'" type="number" min="0" placeholder="قیمت فروش" required></td>'
+        body+='<td><input name="purchase_'+key+'" type="number" min="0" placeholder="بهای خرید"></td>'
+        body+='<td><input name="sale_'+key+'" type="number" min="0" placeholder="قیمت فروش"></td>'
         body+='<td><strong data-mold-row="'+key+'">۰</strong> تومان</td></tr>'
     body+='</tbody></table></div>'
     # For home dispatch, bind the exact SKU, never choose a different color
