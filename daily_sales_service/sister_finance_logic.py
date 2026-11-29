@@ -58,6 +58,8 @@ def ensure_finance_schema(conn):
     ensure_outgoing_schema(conn)
     from .sister_finance_bankless_v1 import ensure_schema as ensure_bankless_schema
     ensure_bankless_schema(conn)
+    from .sister_business_cash_v1 import ensure_schema as ensure_business_cash_schema
+    ensure_business_cash_schema(conn)
     for code,title in PARTIES:
         conn.execute("""INSERT OR IGNORE INTO sister_finance_parties
            (code,title,is_platform,created_at) VALUES(?,?,?,?)""",
