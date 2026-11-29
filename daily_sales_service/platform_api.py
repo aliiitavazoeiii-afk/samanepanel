@@ -60,6 +60,29 @@ def sales_page(channel:str,day:str="",conn=Depends(conn_dep)):
     from .platform_packs_ui import daily_sales_page
     return daily_sales_page(conn,channel,day)
 
+@router.post(ROOT+"/platforms/mold/daily/add")
+async def add_mold_daily(request:Request,conn=Depends(conn_dep)):
+    from .mold_daily_orders_v1 import save_daily_order,SIZES
+    form=await request.form()
+    lines={}
+    for size,key in SIZES:
+        lines[size]={"qty":form.get("qty_"+key) or 0,
+                     "purchase":form.get("purchase_"+key) or 0,
+                     "sale":form.get("sale_"+key) or 0,
+                     "master_id":form.get("master_"+key) or ""}
+    try:
+        save_daily_order(conn,form.get("sale_date"),form.get("origin"),lines,
+                         form.get("shipping") or 0,form.get("request_key"),
+                         customer_name=form.get("customer_name") or "",
+                         notes=form.get("notes") or "",
+                         initial_amount=form.get("initial_amount") or 0,
+                         destination=form.get("destination") or "mine",
+                         paid_on=form.get("paid_on") or "")
+    except (ImportErrorDetail,ValueError,TypeError) as exc:
+        return error_page(exc,"mold")
+    return RedirectResponse(ROOT+"/platforms/mold/sales?day="+quote(str(form.get("sale_date"))),status_code=303)
+
+
 @router.post(ROOT+"/platforms/{channel}/sales/add")
 async def post_sale(channel:str,request:Request,conn=Depends(conn_dep)):
     try:
