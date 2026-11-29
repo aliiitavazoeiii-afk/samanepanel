@@ -181,11 +181,8 @@ def add_outgoing(purpose:str=Form(...),amount:str=Form(...),paid_on:str=Form(...
                  mehr_target:str=Form(""),business_code:str=Form(""),conn=Depends(conn_dep)):
     try:
         if purpose in ("supplier:mehr","supplier:holder"):
-            if not mehr_target:
-                raise ImportErrorDetail("فاکتور یا خرید هولدر را برای تسویه انتخاب کن.")
-            settle_mehr(conn,"paid_to_mehr",amount,paid_on,request_key,notes=notes,target=mehr_target)
-        else:
-            record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,business_code=business_code)
+            raise ImportErrorDetail("تسویه مهر فقط در صفحه اختصاصی حساب مهر ثبت می‌شود.")
+        record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,business_code=business_code)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return error_page(exc,"finance/movements?section=payment")
     return RedirectResponse(ROOT+"/finance/movements?section=payment",status_code=303)
