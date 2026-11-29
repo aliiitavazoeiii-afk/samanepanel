@@ -96,7 +96,7 @@ def daily_mold_page(conn,day=""):
           return String(value==null?"":value)
              .replace(/[۰-۹]/g,function(d){return String(d.charCodeAt(0)-1776);})
              .replace(/[٠-٩]/g,function(d){return String(d.charCodeAt(0)-1632);})
-             .replace(/[٬,\\s\\u00a0]/g,"");
+             .replace(/[٬,\s\u00a0]/g,"");
        };
        var num=function(key){
           var field=form.elements.namedItem(key);
