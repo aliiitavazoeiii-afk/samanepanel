@@ -29,7 +29,7 @@ finally:src.close();dst.close()
 PY
 docker cp "$SIS:/data/payments-business-before-$stamp.sqlite3" "$backup/finance-before.sqlite3"
 test -s "$backup/finance-before.sqlite3" || { echo "STOP: no database backup"; exit 1; }
-sister_files="daily_sales_service/sister_business_cash_v1.py daily_sales_service/sister_business_cash_ui_v1.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py daily_sales_service/sister_finance_bankless_v1.py daily_sales_service/sister_outgoings.py daily_sales_service/master_v2_api.py daily_sales_service/capital_api.py tests/test_sister_business_cash_v1.py"
+sister_files="daily_sales_service/sister_business_cash_v1.py daily_sales_service/sister_business_cash_ui_v1.py daily_sales_service/sister_business_cash_routes_v1.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py daily_sales_service/sister_finance_bankless_v1.py daily_sales_service/sister_outgoings.py daily_sales_service/master_v2_api.py daily_sales_service/capital_api.py tests/test_sister_business_cash_v1.py"
 web_files="core/sister_sales.py core/urls.py"
 for f in $sister_files $web_files; do test -s "$f" || { echo "STOP: missing $f"; exit 1; }; done
 for f in sister_finance_logic.py sister_finance_api.py sister_finance_bankless_v1.py sister_outgoings.py master_v2_api.py capital_api.py; do
@@ -47,7 +47,7 @@ onerror(){
    for f in sister_finance_logic.py sister_finance_api.py sister_finance_bankless_v1.py sister_outgoings.py master_v2_api.py capital_api.py; do
      docker cp "$backup/sister/$f" "$SIS:/app/daily_sales_service/$f" || true
    done
-   docker exec "$SIS" rm -f /app/daily_sales_service/sister_business_cash_v1.py /app/daily_sales_service/sister_business_cash_ui_v1.py /app/tests/test_sister_business_cash_v1.py || true
+   docker exec "$SIS" rm -f /app/daily_sales_service/sister_business_cash_v1.py /app/daily_sales_service/sister_business_cash_ui_v1.py /app/daily_sales_service/sister_business_cash_routes_v1.py /app/tests/test_sister_business_cash_v1.py || true
    for f in core/sister_sales.py core/urls.py; do
      docker cp "$backup/web/$(basename "$f")" "$WEB:/app/$f" || true
    done
