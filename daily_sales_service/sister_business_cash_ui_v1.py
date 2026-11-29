@@ -69,40 +69,67 @@ def _summaries(conn):
 def page_payments(conn):
     rows=outgoing_history(conn)
     body='<h1>پرداختی‌ها و هزینه‌های کسب‌وکارها</h1>'
-    body+='<p class="m2-hint">ابتدا کسب‌وکار را انتخاب کن و سپس نوع هزینه، مبلغ و تاریخ را ثبت کن. تسویه مهر فقط در صفحه حساب مهر انجام می‌شود.</p>'
-    body+=_table_header()+_summaries(conn)
-    body+='<section class="m2-card m2-finance-section"><h3>ثبت هزینه یا پرداخت جدید</h3>'
-    body+='<form method="post" action="'+ROOT+'/finance/outgoings/add" class="m2-fields m2-finance-form">'
+    body+='<p class="m2-hint">ابتدا کسب‌وکار را انتخاب کن. بعد فرم جزئیات پرداخت باز می‌شود: بابت چه چیز، چه کالا یا خدمتی، مبلغ و تاریخ.</p>'
+    # Mehr is NOT a payment category, supplier, or tab on this operational page.
+    body+='<div class="m2-tabs"><a href="'+ROOT+'/finance/movements?section=receipt">دریافتی‌ها</a><a class="current" href="'+ROOT+'/finance/movements?section=payment">پرداختی‌ها</a><a href="'+ROOT+'/finance/business-cash">صندوق کسب‌وکارها</a></div>'
+    body+='<section class="m2-card m2-finance-section"><h3>ثبت پرداخت جدید</h3>'
+    body+='<form method="post" action="'+ROOT+'/finance/outgoings/add" class="m2-finance-form" id="business-outgoing-form">'
     body+='<input type="hidden" name="request_key" value="'+_form_token()+'">'
-    body+='<div><label>کسب‌وکار</label>'+_business_select()+'</div>'
-    body+='<div><label>نوع هزینه</label><select name="purpose" required>'
+    body+='<div class="m2-fields"><div><label>۱. برای کدام کسب‌وکار پرداخت کردی؟</label>'+_business_select()+'</div></div>'
+    body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
+    body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
+    body+='<div class="m2-fields">'
+    body+='<div><label>۲. بابت چی؟</label><select name="purpose" id="business-outgoing-purpose" required disabled>'
+    body+='<option value="">نوع هزینه را انتخاب کن</option>'
     for code,label in EXPENSES:
         body+='<option value="expense:'+e(code)+'">'+e(label)+'</option>'
     body+='</select></div>'
-    body+='<div><label>مبلغ پرداختی (تومان)</label><input name="amount" type="number" min="1" required></div>'
-    body+='<div><label>تاریخ پرداخت</label><input name="paid_on" type="date" value="'+today()+'" required></div>'
-    body+='<div><label>شرح / بابت چه کاری؟</label><input name="notes" maxlength="350" placeholder="مثلاً کارتن سفارش‌های دیا"></div>'
-    body+='<div><button class="m2-btn" type="submit">ثبت هزینه و کسر از صندوق</button></div></form></section>'
-    body+='<section class="m2-card m2-finance-section"><h3>ریز هزینه‌ها</h3>'
+    body+='<div><label>۳. چی خریدی یا چه خدمتی گرفتی؟</label><input name="item_description" id="business-outgoing-item" maxlength="220" placeholder="مثلاً ۵۰ عدد کارتن ارسال یا هزینه پیک" required disabled></div>'
+    body+='<div><label>۴. مبلغ پرداختی (تومان)</label><input name="amount" id="business-outgoing-amount" type="number" min="1" required disabled></div>'
+    body+='<div><label>۵. تاریخ پرداخت</label><input name="paid_on" id="business-outgoing-day" type="date" value="'+today()+'" required disabled></div>'
+    body+='<div><label>توضیحات بیشتر (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش، نام فروشنده یا توضیح تکمیلی"></div>'
+    body+='</div><div style="margin-top:16px"><button class="m2-btn" type="submit">ثبت این پرداخت</button></div>'
+    body+='</div></div></form>'
+    body+='<p class="m2-hint">هر هزینه فقط به کسب‌وکار انتخاب‌شده نسبت داده می‌شود. ثبت هزینه جاری سند جدید خرید کالا یا بدهی تأمین‌کننده ایجاد نمی‌کند.</p>'
+    body+='</section>'
+    body+=r'''<script>(function(){
+      var f=document.getElementById("business-outgoing-form");
+      if(!f)return;
+      var biz=f.elements["business_code"],panel=document.getElementById("business-outgoing-details"),
+          title=document.getElementById("business-outgoing-title");
+      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان"};
+      var required=["business-outgoing-purpose","business-outgoing-item","business-outgoing-amount","business-outgoing-day"];
+      function sync(){
+        var chosen=!!names[biz.value];
+        panel.hidden=!chosen;
+        panel.style.display=chosen?"block":"none";
+        title.textContent=chosen?"جزئیات پرداخت "+names[biz.value]:"جزئیات پرداخت";
+        required.forEach(function(id){document.getElementById(id).disabled=!chosen;});
+      }
+      biz.addEventListener("change",sync);
+      sync();
+    })();</script>'''
+    body+='<section class="m2-card m2-finance-section"><h3>سوابق پرداخت‌های ثبت‌شده</h3>'
     if rows:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>کسب‌وکار</th><th>نوع</th><th>مبلغ</th><th>شرح</th><th>وضعیت</th></tr></thead><tbody>'
+        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>کسب‌وکار</th><th>نوع هزینه</th><th>خرید / خدمت</th><th>مبلغ</th><th>توضیحات</th><th>وضعیت</th></tr></thead><tbody>'
         expenses=dict(EXPENSES)
         for r in rows:
             cat=r.get("business_code")
             label=BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته")
-            purpose=expenses.get(r["category"],"تسویه تأمین‌کننده (سوابق قدیمی)")
-            body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+'</td><td>'+e(purpose)+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
+            purpose=expenses.get(r["category"],"پرداخت تأمین‌کننده از سوابق قدیمی")
+            body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+'</td><td>'+e(purpose)+'</td><td>'+e(r.get("item_description") or "—")+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
             if r["cancelled_at"]:
                 body+='ابطال‌شده'
             else:
-                body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'هزینه ابطال شود و به صندوق برگردد؟\')">ابطال</button></form>'
+                body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\\'این پرداخت ابطال شود؟\\')">ابطال</button></form>'
             if r.get("business_code") is None and not r["cancelled_at"]:
                 body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
                 body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="outgoing"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
                 body+=_business_select()+'<button class="m2-btn" type="submit">تخصیص سند قدیمی</button></form>'
             body+='</td></tr>'
         body+='</tbody></table></div>'
-    else:body+='<p class="m2-hint">هنوز پرداختی ثبت نشده است.</p>'
+    else:
+        body+='<p class="m2-hint">هنوز پرداختی ثبت نشده است.</p>'
     body+='</section>'
     return page_with_style("پرداختی‌ها",body)
 
