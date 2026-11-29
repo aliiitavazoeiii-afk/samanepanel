@@ -384,6 +384,8 @@ router.include_router(platform_router)
 router.include_router(capital_router)
 from .sister_finance_api import router as finance_router
 router.include_router(finance_router)
+from .sister_business_cash_ui_v1 import router as business_cash_router
+router.include_router(business_cash_router)
 
 from .sister_invoice_api import router as sister_invoice_router
 router.include_router(sister_invoice_router)
