@@ -49,6 +49,16 @@ CREATE TABLE IF NOT EXISTS sister_business_cash_settings (
  created_at TEXT NOT NULL,
  updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sister_business_cash_reclassification_audit (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ source TEXT NOT NULL CHECK(source IN ('receipt','outgoing')),
+ source_id INTEGER NOT NULL,
+ previous_business TEXT,
+ assigned_business TEXT NOT NULL,
+ request_key TEXT NOT NULL UNIQUE,
+ created_at TEXT NOT NULL,
+ UNIQUE(source,source_id)
+);
 CREATE TABLE IF NOT EXISTS sister_business_cash_setting_audit (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  business_code TEXT NOT NULL,
@@ -292,6 +302,38 @@ def set_business_reserve(conn,business_code,amount,request_key):
             (code,json.dumps(dict(old),ensure_ascii=False),
              json.dumps(new,ensure_ascii=False),key,now()))
         conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:conn.execute("ROLLBACK")
+        raise
+
+def classify_legacy_transaction(conn,source,source_id,business_code,request_key):
+    """Assign old bankless payment/receipt to exactly one business; no cash repost."""
+    code=validate_business(business_code)
+    if source not in ("receipt","outgoing"):
+        raise ImportErrorDetail("نوع سند قدیمی نامعتبر است.")
+    try:identifier=int(source_id)
+    except (TypeError,ValueError):raise ImportErrorDetail("شناسه سند نامعتبر است.")
+    key=_clean(request_key,100)
+    if not key:raise ImportErrorDetail("شناسه درخواست لازم است.")
+    table=("sister_unallocated_receipts" if source=="receipt"
+           else "sister_manual_outgoings")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row=conn.execute("SELECT * FROM "+table+" WHERE id=? AND cancelled_at IS NULL",
+                         (identifier,)).fetchone()
+        if not row:raise ImportErrorDetail("سند فعال برای تخصیص پیدا نشد.")
+        if row["business_code"] is not None:
+            raise ImportErrorDetail("این سند قبلاً به کسب‌وکار تخصیص یافته است.")
+        if conn.execute("""SELECT 1 FROM sister_business_cash_reclassification_audit
+             WHERE source=? AND source_id=?""",(source,identifier)).fetchone():
+            raise ImportErrorDetail("این سند قبلاً تخصیص داده شده است.")
+        conn.execute("UPDATE "+table+" SET business_code=? WHERE id=? AND business_code IS NULL",
+                     (code,identifier))
+        conn.execute("""INSERT INTO sister_business_cash_reclassification_audit
+          (source,source_id,previous_business,assigned_business,request_key,created_at)
+          VALUES (?,?,NULL,?,?,?)""",(source,identifier,code,key,now()))
+        conn.execute("COMMIT")
+        return identifier
     except Exception:
         if conn.in_transaction:conn.execute("ROLLBACK")
         raise
