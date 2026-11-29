@@ -27,3 +27,30 @@ def current_sister_capital():
                     "known_value","unknown_units","unknown_sku_count")}
     except (OSError,ValueError,TypeError):
         return None
+
+
+def business_report_for_period(start,end):
+    """Read-only bridge to the authoritative sister business ledger.
+
+    Unlike legacy PostgreSQL totals, this does not fuse the sister brands
+    into historical company equity. It never changes either database.
+    """
+    secret=os.getenv("SALES_ADMIN_PASSWORD","")
+    if len(secret)<16:
+        return None
+    from urllib.parse import urlencode
+    url="http://sister-digikala:8018/daily-sales/api/business-report.json?"+urlencode(
+        {"start":start.isoformat(),"end":end.isoformat()})
+    credentials=base64.b64encode(("bridge:"+secret).encode()).decode()
+    req=http.Request(url,headers={"Authorization":"Basic "+credentials,
+                                  "Accept":"application/json"})
+    try:
+        with http.urlopen(req,timeout=8) as response:
+            if response.status!=200:return None
+            payload=response.read(150000)
+        parsed=json.loads(payload)
+        if not isinstance(parsed,dict) or not isinstance(parsed.get("businesses"),list):
+            return None
+        return parsed
+    except (OSError,ValueError,TypeError):
+        return None
