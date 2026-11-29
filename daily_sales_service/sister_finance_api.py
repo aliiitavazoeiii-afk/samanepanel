@@ -178,11 +178,13 @@ def outgoing_payment_page(conn):
 @router.post(ROOT+"/finance/outgoings/add")
 def add_outgoing(purpose:str=Form(...),amount:str=Form(...),paid_on:str=Form(...),
                  request_key:str=Form(...),notes:str=Form(""),other_supplier:str=Form(""),
-                 mehr_target:str=Form(""),business_code:str=Form(""),conn=Depends(conn_dep)):
+                 mehr_target:str=Form(""),business_code:str=Form(""),
+                 item_description:str=Form(""),conn=Depends(conn_dep)):
     try:
         if purpose in ("supplier:mehr","supplier:holder"):
             raise ImportErrorDetail("تسویه مهر فقط در صفحه اختصاصی حساب مهر ثبت می‌شود.")
-        record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,business_code=business_code)
+        record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,
+                            business_code=business_code,item_description=item_description)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return error_page(exc,"finance/movements?section=payment")
     return RedirectResponse(ROOT+"/finance/movements?section=payment",status_code=303)
