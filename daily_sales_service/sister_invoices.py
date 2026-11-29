@@ -84,6 +84,8 @@ def ensure_schema(conn):
         conn.execute("ALTER TABLE sister_invoices ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
     if "voided_at" not in fields:
         conn.execute("ALTER TABLE sister_invoices ADD COLUMN voided_at TEXT")
+    from .mold_daily_orders_v1 import ensure_schema as ensure_mold_daily_schema
+    ensure_mold_daily_schema(conn)
 
 
 def _date(value, allow_future=False):
