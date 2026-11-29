@@ -15,7 +15,7 @@ from .finance_excel_v9 import digikala_ledger_total
 from .models import ExcelManualRow, ExcelManualSetting, SaleLine
 from .report_v5 import _raw_material_context, manual_report_action as legacy_manual_report_action
 from .self_spend_v62 import is_self_tracking_row
-from .sister_capital import current_sister_capital
+from .sister_capital import current_sister_capital, business_report_for_period
 
 
 @login_required
@@ -142,6 +142,7 @@ def report(request):
         "dia_gallery_receivable": dia_gallery_receivable,
         "dia_gallery": dia_gallery,
         "sister_capital": current_sister_capital(),
+        "sister_business_report": business_report_for_period(start,end),
     }
     context.update(raw)
     context.update(finance_kpis())
