@@ -119,6 +119,16 @@ def _rows(conn,code,opening_date=None,until=None):
                "آورده / برگشت وجه" if r["kind"]=="deposit" else "برداشت مالک",
                "manual:"+str(r["id"]))
     if code=="mold":
+        # Shipping is paid cash expense attached to each new mold daily order.
+        # Do not also create a manual outgoing for this same shipping payment.
+        for r in conn.execute("""SELECT d.invoice_id,i.invoice_date,d.shipping_toman
+          FROM sister_mold_daily_orders d
+          JOIN sister_invoices i ON i.id=d.invoice_id
+          WHERE i.is_void=0 AND i.status='dispatched'
+            AND d.shipping_toman>0 AND i.invoice_date>? AND i.invoice_date<=?""",
+            (cut,top)):
+            yield (r["invoice_date"],-int(r["shipping_toman"]),
+                   "هزینه پست سفارش قالب","mold-shipping:"+str(r["invoice_id"]))
         # Cash actually received by owner for mold invoices. Invoice payments
         # to Mehr are never counted as owner cash. The linked legacy bank
         # movement is not counted again.
