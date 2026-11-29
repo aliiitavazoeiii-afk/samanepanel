@@ -28,7 +28,8 @@ def nav(active=""):
           ("invoices/mehr","حساب مه هر"),
           ("finance/movements?section=receipt","دریافتی‌ها"),
           ("finance/movements?section=payment","پرداختی‌ها"),
-          ("finance/sales","گزارش فروش")]
+          ("finance/sales","گزارش فروش"),
+          ("finance/business-cash","صندوق کسب‌وکارها")]
     html='<div class="m2-tabs">'
     for route,label in tabs:
         base=route.split("?")[0]
@@ -92,6 +93,8 @@ def finance_home(conn=Depends(conn_dep)):
         body+=f'<div class="m2-msg">{sales["unknown_cost_lines"]} ردیف فاقد بهای تمام‌شده است؛ سود کل قطعی نیست.</div>'
     body+='<p class="m2-hint">سود قالب‌ها شامل فاکتورهای ارسال‌شده و فروش‌های کانال قالب است؛ هر فروش باید فقط یک بار در سیستم ثبت شود. پرداخت خرید کالا دوباره هزینه حساب نمی‌شود. هزینه‌های جاری بدون تعیین بانک فقط در دفتر هزینه ثبت می‌شوند و تا زمان انتساب حساب، از مانده بانک کسر نمی‌شوند.</p>'
     body+='<p><a class="m2-btn" href="'+ROOT+'/invoices/mehr">جزئیات حساب مه هر و تهاتر</a></p>'
+    from .sister_business_cash_ui_v1 import _summaries
+    body+=_summaries(conn)
     body+='<h3 class="m2-bundle-label">طلب هر پلتفرم</h3>'+platform_tiles(conn)
     body+='<h3 class="m2-bundle-label">فروش هر کسب‌وکار (از سفارش‌ها، نه واریزی‌ها)</h3>'
     body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>جمع فروش</th><th>تعداد کالا</th><th>سود</th></tr></thead><tbody>'
@@ -169,79 +172,20 @@ def post_account(title:str=Form(...),opening:str=Form("0"),conn=Depends(conn_dep
     return RedirectResponse(ROOT+"/finance/accounts",status_code=303)
 
 def outgoing_payment_page(conn):
-    from .calendar_jalali import label as jal_label
-    rows=outgoing_history(conn)
-    mehr_items=mehr_open_items(conn)
-    mehr_open=[r for r in mehr_items if r["remaining"]>0]
-    mehr_net=mehr_balance(conn)
-    mehr_payments=[dict(r) for r in conn.execute("""SELECT id,occurred_on,debt_delta,notes
-        FROM sister_mehr_ledger WHERE kind='paid_to_mehr' ORDER BY id DESC LIMIT 150""")]
-    body='<h1>پرداختی‌ها و هزینه‌ها</h1>'
-    body+='<p class="m2-hint">این صفحه برای پرداخت به تأمین‌کننده و هزینه‌های جاری مثل پست، اسنپ، کارتن و بسته‌بندی است؛ نه پلتفرم‌های فروش. انتخاب حساب بانکی لازم نیست.</p>'
-    body+=nav("finance/movements?section=payment")
-    body+='<section class="m2-card m2-finance-section"><h3>ثبت پرداخت جدید</h3>'
-    body+='<form method="post" action="'+ROOT+'/finance/outgoings/add" class="m2-fields m2-finance-form">'
-    body+='<input type="hidden" name="request_key" value="'+uuid.uuid4().hex+'">'
-    body+='<div><label>بابت چه چیزی پرداخت شده؟</label><select name="purpose" id="outgoing-purpose" required>'
-    body+='<optgroup label="تأمین‌کننده / خرید"><option value="supplier:mehr">مهر (تسویه بدهی قالب)</option>'
-    for code,label in SUPPLIER_SHORTCUTS:
-        body+='<option value="supplier:'+e(code)+'">'+e("هولدر (تسویه فاکتورهای مهر)" if code=="holder" else label)+'</option>'
-    body+='<option value="supplier:other">تأمین‌کننده دیگر</option></optgroup><optgroup label="هزینه‌های جاری">'
-    for code,label in EXPENSES:
-        body+='<option value="expense:'+e(code)+'">'+e(label)+'</option>'
-    body+='</optgroup></select></div>'
-    body+='<div id="outgoing-other-supplier" style="display:none"><label>نام تأمین‌کننده دیگر</label><input name="other_supplier" maxlength="120"></div>'
-    body+='<div id="outgoing-mehr-target"><label>بدهی یا فاکتور هولدر برای تسویه</label><select name="mehr_target" id="outgoing-mehr-target-select"><option value="">انتخاب فاکتور یا خرید</option>'
-    for item in mehr_open:
-        body+='<option value="'+e(item["target"])+'" data-remaining="'+str(item["remaining"])+'">'+e(item["label"])+' · مانده '+fmt(item["remaining"])+' تومان</option>'
-    body+='</select><small class="m2-hint">پرداخت به مهر به همین سند متصل می‌شود و مانده آن کاهش می‌یابد.</small></div>'
-    body+='<div><label>مبلغ پرداختی (تومان)</label><input name="amount" id="outgoing-amount" type="text" inputmode="numeric" dir="ltr" placeholder="مثلاً 18000000" required autocomplete="off"></div>'
-    body+='<div><label>تاریخ پرداخت</label><input name="paid_on" type="date" value="'+today()+'" required></div>'
-    body+='<div><label>توضیحات (اختیاری)</label><input name="notes" maxlength="350"></div>'
-    body+='<div><button class="m2-btn" type="submit">ثبت پرداخت</button></div></form>'
-    body+='<p class="m2-hint">مانده خالص بدهی فعلی به مهر: '+fmt(max(0,-mehr_net["net"]))+' تومان. مبلغ انتخابی نباید از مانده سند یا بدهی خالص بیشتر باشد. وجوهی که مشتری مستقیم به مهر داده قبلاً از مانده فاکتور کسر شده‌اند.</p>'
-    body+='<p class="m2-hint">پرداخت مهر در دفتر اختصاصی خودش ثبت می‌شود. پرداخت به سایر تأمین‌کنندگان فقط وقتی خودکار از بدهی کم می‌شود که نام با تأمین‌کننده خرید مطابقت داشته باشد و مانده کافی باشد؛ در غیر این صورت نیازمند تطبیق باقی می‌ماند.</p>'
-    body+='</section>'
-    body+='<section class="m2-card m2-finance-section"><h3>سوابق پرداخت‌های بدون تعیین بانک</h3>'
-    if rows:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>بابت</th><th>مبلغ</th><th>وضعیت</th><th>شرح</th><th>عملیات</th></tr></thead><tbody>'
-        for r in rows:
-            purpose=(dict(EXPENSES).get(r["category"],"هزینه") if r["kind"]=="expense" else "پرداخت به "+r["party_title"])
-            status=("ابطال‌شده" if r["cancelled_at"] else
-                    ("هزینه ثبت‌شده" if r["kind"]=="expense" else
-                     ("کسر از بدهی خرید" if r["linked_supplier_id"] else "پرداخت نیازمند تطبیق خرید")))
-            body+='<tr><td>'+jal_label(r["paid_on"])+'</td><td>'+e(purpose)+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(status)+'</td><td>'+e(r["notes"])+'</td><td>'
-            if not r["cancelled_at"]:
-                body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'این پرداخت ابطال شود؟\')">ابطال</button></form>'
-            else:body+='—'
-            body+='</td></tr>'
-        body+='</tbody></table></div>'
-    else:
-        body+='<p class="m2-hint">پرداخت جدیدی در دفتر بدون بانک ثبت نشده است.</p>'
-    body+='</section>'
-    body+='<section class="m2-card m2-finance-section"><h3>پرداخت‌های ثبت‌شده به مهر</h3>'
-    if mehr_payments:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>بابت</th><th>مبلغ</th><th>توضیحات</th></tr></thead><tbody>'
-        for r in mehr_payments:
-            body+='<tr><td>'+jal_label(r["occurred_on"])+'</td><td>تسویه بدهی مهر</td><td>'+fmt(-r["debt_delta"])+'</td><td>'+e(r["notes"])+'</td></tr>'
-        body+='</tbody></table></div>'
-    else:body+='<p class="m2-hint">هنوز پرداخت به مهر ثبت نشده است.</p>'
-    body+='</section>'
-    body+='<p class="m2-hint">پرداخت‌های قدیمی همچنان در دفتر ثبت و محفوظ‌اند؛ هیچ سند بانکی پیشین حذف نشده است.</p>'
-    body+='<script>(function(){var f=document.getElementById("outgoing-purpose"),a=document.getElementById("outgoing-other-supplier"),m=document.getElementById("outgoing-mehr-target"),t=document.getElementById("outgoing-mehr-target-select"),x=document.getElementById("outgoing-amount");if(!f)return;function show(){a.style.display=f.value==="supplier:other"?"":"none";m.style.display=(f.value==="supplier:mehr"||f.value==="supplier:holder")?"":"none";t.required=(f.value==="supplier:mehr"||f.value==="supplier:holder");}f.addEventListener("change",show);show();var form=f.closest("form");form.addEventListener("submit",function(ev){var v=x.value.replace(/[۰-۹]/g,function(n){return String(n.charCodeAt(0)-1776);}).replace(/[٠-٩]/g,function(n){return String(n.charCodeAt(0)-1632);}).replace(/[٬,\\s]/g,"");if(!/^\\d+$/.test(v)||Number(v)<=0){ev.preventDefault();alert("مبلغ پرداختی معتبر نیست.");return;}x.value=v;});})();</script>'
-    return page_with_style("پرداختی‌ها",body)
+    from .sister_business_cash_ui_v1 import page_payments
+    return page_payments(conn)
 
 @router.post(ROOT+"/finance/outgoings/add")
 def add_outgoing(purpose:str=Form(...),amount:str=Form(...),paid_on:str=Form(...),
                  request_key:str=Form(...),notes:str=Form(""),other_supplier:str=Form(""),
-                 mehr_target:str=Form(""),conn=Depends(conn_dep)):
+                 mehr_target:str=Form(""),business_code:str=Form(""),conn=Depends(conn_dep)):
     try:
         if purpose in ("supplier:mehr","supplier:holder"):
             if not mehr_target:
                 raise ImportErrorDetail("فاکتور یا خرید هولدر را برای تسویه انتخاب کن.")
             settle_mehr(conn,"paid_to_mehr",amount,paid_on,request_key,notes=notes,target=mehr_target)
         else:
-            record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier)
+            record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,business_code=business_code)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return error_page(exc,"finance/movements?section=payment")
     return RedirectResponse(ROOT+"/finance/movements?section=payment",status_code=303)
@@ -258,64 +202,17 @@ def finance_movements(section:str="receipt",conn=Depends(conn_dep)):
     kind=section if section in ("receipt","payment") else "receipt"
     if kind=="payment":
         return outgoing_payment_page(conn)
-    people=[p for p in parties(conn) if p["code"] in ("digikala","basalam","site","mold")]
-    balances=platform_balances(conn)
-    rows=receipt_history(conn)
-    body='<h1>دریافتی از پلتفرم‌ها</h1>'
-    body+='<p class="m2-hint">برای ثبت دریافتی دیجی‌کالا، باسلام، سایت یا قالب فقط پلتفرم، تاریخ و مبلغ را وارد کن. حساب بانکی لازم نیست.</p>'
-    body+=nav("finance/movements?section=receipt")
-    body+='<div class="m2-msg">دریافتی فقط مانده طلب پلتفرم را کم می‌کند؛ فروش یا سود تازه نمی‌سازد و چون حساب بانکی مشخص نیست، مانده هیچ حسابی را تغییر نمی‌دهد. دریافت فاکتور مشتری را فقط داخل همان فاکتور ثبت کن.</div>'
-    body+=tiles([(x["title"],x["outstanding"],"مانده طلب · تومان")
-                  for x in balances.values()])
-    body+=f'<section class="m2-card m2-finance-section"><h3>ثبت دریافتی جدید</h3>'
-    body+=f'<form method="post" action="{ROOT}/finance/receipts/add" class="m2-fields m2-finance-form">'
-    body+=f'<input type="hidden" name="request_key" value="{uuid.uuid4().hex}">'
-    body+='<div><label>دریافت از</label><select name="party_id" required>'
-    for p in people:
-        current=balances[p["code"]]
-        body+=f'<option value="{p["id"]}">{e(p["title"])} · طلب {fmt(current["outstanding"])} تومان</option>'
-    body+='</select></div>'
-    body+=f'<div><label>مبلغ دریافت‌شده (تومان)</label><input type="number" name="amount" min="1" required></div>'
-    body+=f'<div><label>تاریخ دریافت</label><input name="paid_on" type="date" value="{today()}" required></div>'
-    body+='<div><label>شماره پیگیری (اختیاری)</label><input name="reference" maxlength="100"></div>'
-    body+='<div><label>توضیحات (اختیاری)</label><input name="note" maxlength="500"></div>'
-    body+='<div><button class="m2-btn" type="submit">ثبت دریافت و کاهش طلب</button></div></form></section>'
-    body+='<section class="m2-card m2-finance-section"><h3>دریافتی‌های بدون حساب بانکی</h3>'
-    if rows:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>پلتفرم</th><th>مبلغ</th><th>پیگیری / شرح</th><th>وضعیت</th></tr></thead><tbody>'
-        for r in rows:
-            body+='<tr><td>'+e(r["movement_date"])+'</td><td>'+e(r["party_title"])+'</td>'
-            body+='<td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["note"] or r["reference"] or "—")+'</td><td>'
-            if r["cancelled_at"]:
-                body+='ابطال‌شده'
-            else:
-                body+=f'<form method="post" action="{ROOT}/finance/receipts/cancel">'
-                body+=f'<input type="hidden" name="receipt_id" value="{r["id"]}">'
-                body+='<button class="m2-finance-cancel" type="submit" onclick="return confirm(\'این دریافتی ابطال و مبلغ به طلب پلتفرم برگردد؟\')">ابطال دریافتی</button></form>'
-            body+='</td></tr>'
-        body+='</tbody></table></div>'
-    else:
-        body+='<p class="m2-hint">هنوز دریافتی بدون تعیین بانک ثبت نشده است.</p>'
-    body+='</section>'
-    # Old bank-linked receipts remain in the ledger and continue to reduce
-    # claims, but no longer force the owner to choose a bank for new receipts.
-    old=[m for m in movements(conn,"receipt") if not m["cancelled_at"]]
-    if old:
-        body+='<section class="m2-card m2-finance-section"><h3>دریافتی‌های قبلی ثبت‌شده با حساب بانکی</h3>'
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>طرف حساب</th><th>مبلغ</th><th>حساب قبلی</th></tr></thead><tbody>'
-        for r in old:
-            body+='<tr><td>'+e(r["movement_date"])+'</td><td>'+e(r["party_title"])+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["account_title"])+'</td></tr>'
-        body+='</tbody></table></div></section>'
-    return page_with_style("دریافتی‌ها",body)
+    from .sister_business_cash_ui_v1 import page_receipts
+    return page_receipts(conn)
 
 
 @router.post(ROOT+"/finance/receipts/add")
 def post_bankless_receipt(party_id:str=Form(...),amount:str=Form(...),
                            paid_on:str=Form(...),request_key:str=Form(...),
                            reference:str=Form(""),note:str=Form(""),
-                           conn=Depends(conn_dep)):
+                           business_code:str=Form(""),conn=Depends(conn_dep)):
     try:
-        record_receipt(conn,party_id,amount,paid_on,request_key,reference,note)
+        record_receipt(conn,party_id,amount,paid_on,request_key,reference,note,business_code)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return error_page(exc,"finance/movements?section=receipt")
     return RedirectResponse(ROOT+"/finance/movements?section=receipt",status_code=303)
