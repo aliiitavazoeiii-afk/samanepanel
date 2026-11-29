@@ -50,6 +50,17 @@ def _summaries(conn):
         available=fmt(r["available_toman"]) if r["available_toman"] is not None else "نامشخص"
         html+='<tr><th>'+e(r["label"])+'</th><td>'+fmt(r["inflow"])+'</td><td>'+fmt(r["outflow"])+'</td><td>'+cash+'</td><td><strong>'+available+'</strong></td></tr>'
     html+='</tbody></table></div>'
+    expenses=list(conn.execute("""SELECT business_code,category,COUNT(*) records,
+        SUM(amount_toman) total FROM sister_manual_outgoings
+        WHERE kind='expense' AND cancelled_at IS NULL AND business_code IS NOT NULL
+        GROUP BY business_code,category ORDER BY business_code,category"""))
+    if expenses:
+        labels=dict(EXPENSES)
+        html+='<h4>ریز هزینه‌ها به تفکیک کسب‌وکار و نوع</h4>'
+        html+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>هزینه</th><th>تعداد سند</th><th>مبلغ کل</th></tr></thead><tbody>'
+        for x in expenses:
+            html+='<tr><td>'+e(BUSINESS_NAMES.get(x["business_code"],"نامشخص"))+'</td><td>'+e(labels.get(x["category"],x["category"]))+'</td><td>'+fmt(x["records"])+'</td><td>'+fmt(x["total"])+'</td></tr>'
+        html+='</tbody></table></div>'
     missing=unallocated_summary(conn)
     if missing["receipts_count"] or missing["outgoings_count"]:
         html+='<div class="m2-msg">تراکنش‌های قدیمیِ بدون تعیین کسب‌وکار: '+fmt(missing["receipts_count"])+' دریافت ('+fmt(missing["receipts_toman"])+' تومان) و '+fmt(missing["outgoings_count"])+' پرداخت ('+fmt(missing["outgoings_toman"])+' تومان). برای جلوگیری از تخصیص اشتباه، این‌ها به صندوق هیچ کسب‌وکاری اضافه یا از آن کم نشده‌اند.</div>'
