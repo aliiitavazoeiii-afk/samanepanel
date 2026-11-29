@@ -267,17 +267,18 @@ def all_sales(channel:str="",from_date:str="",to_date:str="",conn=Depends(conn_d
                  ("هزینه پلتفرم",report["fees"],"تومان"),
                  ("خالص قابل دریافت",report["net"],"تومان"),
                  ("بهای تمام‌شده",report["cogs_known"],"تومان · ثبت‌شده"),
-                 ("سود",report["profit"],"تومان · پس از کارمزد و بهای کالا")])
+                 ("هزینه پست فاکتورهای قالب",report["shipping"],"تومان · هر سفارش فقط یک بار"),
+                 ("سود",report["profit"],"تومان · پس از کارمزد، بهای کالا و پست فاکتور")])
     if report["unknown_cost_lines"]:body+=f'<div class="m2-msg">{report["unknown_cost_lines"]} ردیف فاقد بهای تمام‌شده است؛ سود کل نامشخص است.</div>'
     business_rows=business_sales_report(conn,channel or None,from_date or None,to_date or None)
     body+='<section class="m2-card m2-finance-section"><h3>تفکیک فروش کسب‌وکارها</h3>'
     body+='<p class="m2-hint">فروش هر کسب‌وکار از نوع کالای فروخته‌شده تعیین می‌شود؛ واریزی پلتفرم فروش تازه نیست. کالاهای نامشخص یا ترکیبی حدسی تقسیم نمی‌شوند.</p>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>تعداد بسته</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>سود</th></tr></thead><tbody>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>تعداد بسته</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>پست فاکتور</th><th>سود</th></tr></thead><tbody>'
     for x in business_rows:
         body+=f'<tr><th>{e(x["business"])}</th><td>{fmt(x["packs"])}</td><td>{fmt(x["units"])}</td><td>{fmt(x["gross"])}</td><td>{fmt(x["fees"])}</td>'
-        body+=f'<td>{fmt(x["cogs_known"]) if not x["unknown_cost_lines"] else "ناقص"}</td><td>{fmt(x["profit"])}</td></tr>'
+        body+=f'<td>{fmt(x["cogs_known"]) if not x["unknown_cost_lines"] else "ناقص"}</td><td>{fmt(x["shipping"])}</td><td>{fmt(x["profit"])}</td></tr>'
     if not business_rows:
-        body+='<tr><td colspan="7">فروشی در این بازه ثبت نشده است.</td></tr>'
+        body+='<tr><td colspan="8">فروشی در این بازه ثبت نشده است.</td></tr>'
     body+='</tbody></table></div></section>'
 
     body+='<p class="m2-hint">فاکتورهای ارسال‌شده قالب در جمع فروش و سود لحاظ می‌شوند؛ ریز فاکتور و مشتری فقط در صفحه فاکتورهاست. دریافت مشتری فروش تازه نیست.</p>'
