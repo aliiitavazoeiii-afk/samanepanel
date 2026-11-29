@@ -2,6 +2,10 @@
 import tempfile,unittest
 from pathlib import Path
 from daily_sales_service.engine import init_db
+# Load FastAPI app/router graph first. Importing sister_finance_api directly
+# triggers app -> master_v2_api -> sister_finance_api while half-initialized.
+# This is a test-only import-order issue; no production finance code changes.
+import daily_sales_service.app
 from daily_sales_service.sister_finance_api import business_report_snapshot
 from daily_sales_service.sister_business_cash_v1 import set_business_opening
 from daily_sales_service.sister_finance_logic import business_sales_report
