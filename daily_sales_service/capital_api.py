@@ -74,6 +74,8 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
     except ValueError as exc:
         return page_with_style("تاریخ نامعتبر",f'<div class="m2-msg">{e(exc)}</div>')
     body='<h1>گزارش جامع سرمایه</h1>'
+    from .sister_business_cash_ui_v1 import _summaries
+    cashbox_section=_summaries(conn)
     body+='<p class="m2-hint">خلاصه دارایی‌های ثبت‌شده، طلب پلتفرم‌ها، مانده حساب‌ها و ارزش کالای آماده. هیچ بدهی تأمین‌کننده‌ای از پنل‌های دیگر وارد نمی‌شود.</p>'
     if stat["supplier_purchase_accounting_pending"]:
         body+='<div class="m2-msg">بدهی خریدهای ثبت‌شده تأمین‌کنندگان در جمع اقلام شناخته‌شده لحاظ می‌شود، اما مانده افتتاحیه و اختلاف بهای ارزش‌گذاری موجودی هنوز تطبیق نشده است؛ سرمایه کل قطعی نیست.</div>'
@@ -100,6 +102,8 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
       ("سایر دارایی‌ها",stat["other_assets"],"تومان · مانده ثبت‌شده"),
       ("بدهی‌ها",stat["liabilities"],"تومان · صرفاً بدهی‌های همین پنل"),
     ]
+    body+=cashbox_section
+    body+='<p class="m2-hint">صندوق‌های تفکیک‌شده، دفتر داخلی تخصیص وجه هستند و برای جلوگیری از دوباره‌شماری به جمع سرمایه کل افزوده نمی‌شوند.</p>'
     body+='<p class="m2-hint">ریز حساب مهر (فقط جهت اطلاع): بدهی خرید ثبت‌شده '+fmt(stat["mehr_gross_purchase_debt"])+' تومان، وجوه مشتری نزد مهر '+fmt(stat["mehr_customer_funds_held"])+' تومان. در جمع سرمایه فقط مانده خالص مهر یک بار حساب می‌شود.</p>'
     body+='<div class="m2-finance-cards">'
     for title,value,subtitle in cards:
