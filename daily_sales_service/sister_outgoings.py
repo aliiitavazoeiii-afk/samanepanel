@@ -52,13 +52,15 @@ def _clean(value,limit=350):
         raise ImportErrorDetail("متن بیش از حد مجاز است.")
     return result
 
-def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_supplier=""):
+def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_supplier="",business_code=""):
     """Purpose is expense:post or supplier:dia etc. No bank is guessed.
 
     Existing recorded supplier debt is reduced only for an unambiguous exact
     supplier match with enough unpaid purchase debt. Otherwise the payment
     remains an explicit unmatched supplier advance, never silently settled.
     """
+    from .sister_business_cash_v1 import validate_business
+    business_code=validate_business(business_code)
     value=money(amount)
     if value<1:raise ImportErrorDetail("مبلغ پرداخت باید مثبت باشد.")
     day=valid_date(paid_on)
@@ -95,9 +97,9 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
                 if supplier_totals(conn,sid)["due"]>=value:
                     linked=sid
         cur=conn.execute("""INSERT INTO sister_manual_outgoings
-          (kind,category,party_title,linked_supplier_id,amount_toman,paid_on,notes,request_key,created_at)
-          VALUES (?,?,?,?,?,?,?,?,?)""",
-          (kind,category,title,linked,value,day,note,key,now()))
+          (kind,category,party_title,linked_supplier_id,amount_toman,paid_on,notes,request_key,created_at,business_code)
+          VALUES (?,?,?,?,?,?,?,?,?,?)""",
+          (kind,category,title,linked,value,day,note,key,now(),business_code))
         conn.execute("COMMIT")
         return int(cur.lastrowid)
     except Exception:
