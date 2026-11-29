@@ -85,6 +85,10 @@ def page_payments(conn):
                 body+='ابطال‌شده'
             else:
                 body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'هزینه ابطال شود و به صندوق برگردد؟\')">ابطال</button></form>'
+            if r.get("business_code") is None and not r["cancelled_at"]:
+                body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
+                body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="outgoing"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
+                body+=_business_select()+'<button class="m2-btn" type="submit">تخصیص سند قدیمی</button></form>'
             body+='</td></tr>'
         body+='</tbody></table></div>'
     else:body+='<p class="m2-hint">هنوز پرداختی ثبت نشده است.</p>'
@@ -126,6 +130,10 @@ def page_receipts(conn):
             if r["cancelled_at"]:body+='ابطال‌شده'
             else:
                 body+='<form method="post" action="'+ROOT+'/finance/receipts/cancel"><input name="receipt_id" type="hidden" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'دریافت ابطال و مبلغ به طلب پلتفرم برگردد؟\')">ابطال</button></form>'
+            if r.get("business_code") is None and not r["cancelled_at"]:
+                body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
+                body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="receipt"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
+                body+=_business_select()+'<button class="m2-btn" type="submit">تخصیص سند قدیمی</button></form>'
             body+='</td></tr>'
         body+='</tbody></table></div>'
     else:body+='<p class="m2-hint">هنوز دریافتی ثبت نشده است.</p>'
@@ -227,3 +235,12 @@ def cashbox_reserve(business_code:str=Form(...),reserve:str=Form(...),
     try:set_business_reserve(conn,business_code,reserve,request_key)
     except (ImportErrorDetail,ValueError) as exc:return _error(exc)
     return RedirectResponse(ROOT+"/finance/business-cash",status_code=303)
+
+@router.post(ROOT+"/finance/business-cash/classify")
+def cashbox_classify(source:str=Form(...),source_id:str=Form(...),
+         business_code:str=Form(...),request_key:str=Form(...),conn=Depends(conn_dep)):
+    from .sister_business_cash_v1 import classify_legacy_transaction
+    try:classify_legacy_transaction(conn,source,source_id,business_code,request_key)
+    except (ImportErrorDetail,ValueError) as exc:return _error(exc)
+    section="receipt" if source=="receipt" else "payment"
+    return RedirectResponse(ROOT+"/finance/movements?section="+section,status_code=303)
