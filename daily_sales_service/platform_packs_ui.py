@@ -175,6 +175,9 @@ def price_page(conn,channel):
     return page_with_style("قیمت فروش "+PLATFORMS[channel],body)
 
 def daily_sales_page(conn,channel,day=""):
+    if channel=="mold":
+        from .mold_daily_ui_v1 import daily_mold_page
+        return daily_mold_page(conn,day)
     from .effective_costs import today,valid_date
     from .sister_finance_logic import sales_report,platform_balances
     if channel not in SALE_CHANNELS:raise ValueError("پلتفرم نامعتبر")
