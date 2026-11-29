@@ -23,7 +23,10 @@ class BusinessCashTests(unittest.TestCase):
   set_business_opening(self.conn,"dia","2026-11-25",1000000,200000,"dia-opening-1")
   self.assertEqual(self.view("dia")["available_toman"],800000)
   payment=record_outgoing(self.conn,"expense:post",120000,"2026-11-27",
-      "post-dia-1",business_code="dia")
+      "post-dia-1",business_code="dia",item_description="ارسال بسته پستی دیا")
+  self.assertEqual(self.conn.execute(
+      "SELECT item_description FROM sister_manual_outgoings WHERE id=?",(payment,)).fetchone()[0],
+      "ارسال بسته پستی دیا")
   record_outgoing(self.conn,"expense:carton",25000,"2026-11-27",
       "carton-bdg-1",business_code="bodyguard")
   self.assertEqual(self.view("dia")["cash_toman"],880000)
@@ -97,5 +100,9 @@ class BusinessCashTests(unittest.TestCase):
    self.assertIn("business_code",body)
   html=page_payments(self.conn).body.decode("utf-8")
   self.assertNotIn('value="supplier:mehr"',html)
+  self.assertIn('id="business-outgoing-details" hidden',html)
+  self.assertIn('name="item_description"',html)
+  self.assertIn('id="business-outgoing-form"',html)
+  self.assertNotIn("تسویه بدهی قالب",html)
 
 if __name__=="__main__":unittest.main()
