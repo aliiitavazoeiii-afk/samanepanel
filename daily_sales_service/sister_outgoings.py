@@ -11,6 +11,7 @@ EXPENSES = (
     ("post", "هزینه پست / ارسال"),
     ("snap", "هزینه اسنپ / پیک"),
     ("carton", "هزینه کارتن / بسته‌بندی"),
+    ("supplies", "خرید ملزومات مصرفی"),
     ("current", "هزینه جاری"),
     ("other", "سایر هزینه‌ها"),
 )
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS sister_manual_outgoings (
  linked_supplier_id INTEGER REFERENCES sister_purchase_suppliers(id),
  amount_toman INTEGER NOT NULL CHECK(amount_toman>0),
  paid_on TEXT NOT NULL,
+ item_description TEXT NOT NULL DEFAULT '',
  notes TEXT NOT NULL DEFAULT '',
  request_key TEXT NOT NULL UNIQUE,
  cancelled_at TEXT,
@@ -45,6 +47,9 @@ CREATE INDEX IF NOT EXISTS idx_sister_manual_outgoings_supplier
 
 def ensure_schema(conn):
     conn.executescript(SCHEMA)
+    columns={r["name"] for r in conn.execute("PRAGMA table_info(sister_manual_outgoings)")}
+    if "item_description" not in columns:
+        conn.execute("ALTER TABLE sister_manual_outgoings ADD COLUMN item_description TEXT NOT NULL DEFAULT ''")
 
 def _clean(value,limit=350):
     result=str(value or "").strip()
@@ -52,7 +57,7 @@ def _clean(value,limit=350):
         raise ImportErrorDetail("متن بیش از حد مجاز است.")
     return result
 
-def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_supplier="",business_code=""):
+def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_supplier="",business_code="",item_description=""):
     """Purpose is expense:post or supplier:dia etc. No bank is guessed.
 
     Existing recorded supplier debt is reduced only for an unambiguous exact
@@ -68,6 +73,7 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
     key=_clean(request_key,100)
     if not key:raise ImportErrorDetail("شناسه ثبت پرداخت لازم است.")
     note=_clean(notes)
+    item=_clean(item_description,220)
     purpose=_clean(purpose,100)
     kind,sep,category=purpose.partition(":")
     if not sep:raise ImportErrorDetail("نوع هزینه یا طرف حساب نامعتبر است.")
@@ -97,9 +103,9 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
                 if supplier_totals(conn,sid)["due"]>=value:
                     linked=sid
         cur=conn.execute("""INSERT INTO sister_manual_outgoings
-          (kind,category,party_title,linked_supplier_id,amount_toman,paid_on,notes,request_key,created_at,business_code)
-          VALUES (?,?,?,?,?,?,?,?,?,?)""",
-          (kind,category,title,linked,value,day,note,key,now(),business_code))
+          (kind,category,party_title,linked_supplier_id,amount_toman,paid_on,item_description,notes,request_key,created_at,business_code)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+          (kind,category,title,linked,value,day,item,note,key,now(),business_code))
         conn.execute("COMMIT")
         return int(cur.lastrowid)
     except Exception:
