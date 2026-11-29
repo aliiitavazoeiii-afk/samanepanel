@@ -89,7 +89,20 @@ def daily_mold_page(conn,day=""):
     body+='</form></section>'
     body+=r'''<script>(function(){
        var form=document.getElementById("mold-daily-form");if(!form)return;
-       var num=function(key){var v=Number(form.elements[key].value||0);return Number.isFinite(v)?Math.max(0,v):0};
+       // The Django ERP formats prices as e.g. "120٬000" before our form
+       // receives the bubbling input event. Number("120٬000") is NaN.
+       // Normalize both Arabic/Persian digits and thousands separators here.
+       var moneyRaw=function(value){
+          return String(value==null?"":value)
+             .replace(/[۰-۹]/g,function(d){return String(d.charCodeAt(0)-1776);})
+             .replace(/[٠-٩]/g,function(d){return String(d.charCodeAt(0)-1632);})
+             .replace(/[٬,\\s\\u00a0]/g,"");
+       };
+       var num=function(key){
+          var field=form.elements.namedItem(key);
+          var v=Number(moneyRaw(field?field.value:""));
+          return Number.isFinite(v)?Math.max(0,v):0;
+       };
        var format=function(value){return Math.round(value).toLocaleString("fa-IR")};
        function update(){
           var gross=0,cost=0,count=0;
