@@ -4,6 +4,7 @@ Never displays Mehr supplier settlements inside the operating payment form.
 Existing invoices / Mehr ledgers are read only in the business cash summary.
 """
 import uuid
+from datetime import date,timedelta
 from fastapi import APIRouter,Depends,Form
 from fastapi.responses import RedirectResponse
 from .app import ROOT,conn_dep,e,fmt
@@ -161,7 +162,7 @@ def page_cashbox(conn):
             body+='<form method="post" action="'+ROOT+'/finance/business-cash/opening" class="m2-fields m2-card">'
             body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="business_code" value="'+code+'">'
             body+='<div><label>کسب‌وکار</label><strong>'+e(label)+'</strong></div>'
-            body+='<div><label>تاریخ مانده واقعی</label><input name="opening_date" type="date" value="'+__import__("datetime").date.fromisoformat(today()).__sub__(__import__("datetime").timedelta(days=1)).isoformat()+'" required></div>'
+            body+='<div><label>تاریخ مانده واقعی</label><input name="opening_date" type="date" value="'+(date.fromisoformat(today())-timedelta(days=1)).isoformat()+'" required></div>'
             body+='<div><label>مانده پول واقعی (تومان)</label><input name="opening" type="number" min="0" required></div>'
             body+='<div><label>مبلغ کنارگذاشته‌شده برای بدهی‌ها/سرمایه در گردش</label><input name="reserve" type="number" min="0" placeholder="برای اعلام قابل برداشت لازم است"></div>'
             body+='<div><button class="m2-btn">ثبت مانده اولیه '+e(label)+'</button></div></form>'
