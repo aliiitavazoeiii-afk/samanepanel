@@ -121,7 +121,7 @@ def page_payments(conn):
             if r["cancelled_at"]:
                 body+='ابطال‌شده'
             else:
-                body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\\'این پرداخت ابطال شود؟\\')">ابطال</button></form>'
+                body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'این پرداخت ابطال شود؟\')">ابطال</button></form>'
             if r.get("business_code") is None and not r["cancelled_at"]:
                 body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
                 body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="outgoing"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
