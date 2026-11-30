@@ -82,6 +82,8 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
     if not key:raise ImportErrorDetail("شناسه ثبت پرداخت لازم است.")
     note=_clean(notes)
     item=_clean(item_description,220)
+    if shared_post:
+        item=("[مشترک] "+item)[:220]
     purpose=_clean(purpose,100)
     kind,sep,category=purpose.partition(":")
     if not sep:raise ImportErrorDetail("نوع هزینه یا طرف حساب نامعتبر است.")
