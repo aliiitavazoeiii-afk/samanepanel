@@ -3,7 +3,8 @@ import tempfile,unittest
 from pathlib import Path
 from daily_sales_service.engine import init_db,ImportErrorDetail
 import daily_sales_service.app
-from daily_sales_service.sister_invoices import submit_invoice,invoice_claims,invoice_detail
+from daily_sales_service.sister_invoices import submit_invoice,invoice_detail
+from daily_sales_service.sister_finance_logic import invoice_claims
 from daily_sales_service.mold_daily_orders_v1 import save_daily_order
 from daily_sales_service.sister_finance_logic import sales_report
 from daily_sales_service.sister_outgoings import record_outgoing,expense_total
