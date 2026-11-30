@@ -251,6 +251,7 @@ def strict_preview(conn,sale_date,source,files):
     existing={r["variant_id"]:r for r in conn.execute("SELECT * FROM sales WHERE sale_date=? AND source=?",(sale_date,source))}
     cfg=settings_for(conn);prepared=[]
     from .master_v2_logic import cost_for
+    from .dia_pack_cost_v1 import physical_piece_cost
     from .digikala_auto_link import parts_for,signature
     for vid,items in sorted(by_variant.items()):
         price,qty=items[0];master=masters[int(variants[vid]["master_id"])]
@@ -259,8 +260,9 @@ def strict_preview(conn,sale_date,source,files):
             errors.append(f"کد تنوع {vid} ترکیب موجودی معتبر و فعال ندارد.")
             continue
         cost=0
+        count=sum(n for _,n in parts)
         for mid,units_per_listing in parts:
-            part_cost=cost_for(conn,dict(masters[mid]),sale_date)
+            part_cost=physical_piece_cost(conn,dict(masters[mid]),count,sale_date)
             if part_cost is None:
                 cost=None
                 break
