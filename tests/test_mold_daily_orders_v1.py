@@ -49,22 +49,24 @@ class MoldDailySaleTests(unittest.TestCase):
         self.assertEqual(self.value("SELECT COUNT(*) FROM sister_mehr_ledger WHERE kind='factory_invoice'"),2)
         self.assertEqual(self.value("SELECT SUM(debt_delta) FROM sister_mehr_ledger WHERE kind='factory_invoice'"),3*60000+2*75000+4*67000)
         self.assertEqual(self.value("SELECT SUM(credit_delta) FROM sister_mehr_ledger WHERE kind='customer_to_mehr'"),150000)
-        self.assertEqual(self.value("SELECT SUM(shipping_toman) FROM sister_mold_daily_orders"),75000)
+        self.assertEqual(self.value("SELECT SUM(shipping_toman) FROM sister_mold_daily_orders"),0)
+        self.assertEqual(self.value("SELECT SUM(shipping_charge_toman) FROM sister_invoices"),75000)
         gross=3*120000+2*140000+4*130000
         cost=3*60000+2*75000+4*67000
         report=sales_report(c,"mold",DAY,DAY)
         self.assertEqual(report["orders"],2)
         self.assertEqual(report["units"],9)
-        self.assertEqual(report["gross"],gross)
+        self.assertEqual(report["gross"],gross+75000)
+        self.assertEqual(report["shipping_income"],75000)
         self.assertEqual(report["cogs_known"],cost)
-        self.assertEqual(report["shipping"],75000)
-        self.assertEqual(report["profit"],gross-cost-75000)
+        self.assertEqual(report["shipping"],0)
+        self.assertEqual(report["profit"],gross+75000-cost)
         business=next(r for r in business_sales_report(c,"mold",DAY,DAY) if r["business"]=="قالب")
-        self.assertEqual(business["profit"],gross-cost-75000)
+        self.assertEqual(business["profit"],gross+75000-cost)
         cash=next(r for r in business_snapshot(c) if r["code"]=="mold")
         # Owner receives 200k, pays post 75k; the 150k to Mehr stays in Mehr.
-        self.assertEqual(cash["known_net"],125000)
-        self.assertEqual(daily[0]["balance"],4*130000-150000)
+        self.assertEqual(cash["known_net"],200000)
+        self.assertEqual(daily[0]["balance"],4*130000+30000-150000)
 
     def test_home_sale_deducts_selected_sku_only(self):
         c=self.conn
@@ -81,7 +83,7 @@ class MoldDailySaleTests(unittest.TestCase):
         self.assertEqual(self.value("SELECT COUNT(*) FROM master_stock_events WHERE reference=?",("sister-invoice:"+str(invoice),)),2)
         self.assertEqual(self.value("SELECT COUNT(*) FROM sister_mehr_ledger WHERE kind='factory_invoice'"),0)
         self.assertEqual(self.value("SELECT COUNT(*) FROM sister_mold_daily_orders"),1)
-        self.assertEqual(sales_report(c,"mold",DAY,DAY)["profit"],5*(120000-65000)+3*(130000-67000)-18000)
+        self.assertEqual(sales_report(c,"mold",DAY,DAY)["profit"],5*(120000-65000)+3*(130000-67000)+18000)
 
     def test_invalid_order_rolls_back_and_keeps_money_stock(self):
         c=self.conn
@@ -109,7 +111,7 @@ class MoldDailySaleTests(unittest.TestCase):
             self.assertEqual(normal(raw),120000)
         qty,price,purchase,shipping=3,normal("۱۲۰٬۰۰۰"),normal("۶۵٬۰۰۰"),normal("۲۰٬۰۰۰")
         self.assertEqual(qty*price,360000)
-        self.assertEqual(qty*(price-purchase)-shipping,145000)
+        self.assertEqual(qty*(price-purchase)+shipping,185000)
 
     def test_page_has_three_size_rows_and_post_link(self):
         from daily_sales_service.mold_daily_ui_v1 import daily_mold_page
