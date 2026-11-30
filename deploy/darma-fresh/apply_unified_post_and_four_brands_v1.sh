@@ -18,6 +18,17 @@ for cid in "$SIS" "$WEB"; do
   }
 done
 
+echo "=== Preflight: confirm expected API is registered by repository app ==="
+"${DC[@]}" run --rm --no-deps -w /work -v "$PWD":/work:ro -e PYTHONPATH=/work \
+  sister-digikala python - <<'PY'
+from daily_sales_service.app import app,ROOT
+found={(r.path,m) for r in app.routes for m in getattr(r,"methods",set())}
+need={(ROOT+"/finance/outgoings/add","POST"),
+      (ROOT+"/api/business-report.json","GET"),
+      (ROOT+"/finance/movements","GET")}
+assert need<=found,("Source router mismatch",sorted(need-found))
+print("REPOSITORY_FINANCE_ROUTES_REGISTERED_OK")
+PY
 echo "=== Isolated, stock-neutral tests (before any live patch) ==="
 for suite in test_shared_post_accounting_v1.py test_mold_daily_orders_v1.py test_business_comprehensive_report_v1.py test_dia_pack_cost_confirmed_v1.py test_dia_historical_cost_reconcile_v1.py; do
   "${DC[@]}" run --rm --no-deps -w /work -v "$PWD":/work:ro \
@@ -27,6 +38,10 @@ done
 echo ALL_ISOLATED_POST_AND_FINANCE_TESTS_OK
 
 SISTER_FILES=(
+  # The deployed image can contain an older router registry. Updating only
+  # sister_finance_api.py does not necessarily mount its new endpoints.
+  daily_sales_service/app.py
+  daily_sales_service/master_v2_api.py
   daily_sales_service/sister_outgoings.py
   daily_sales_service/sister_business_cash_ui_v1.py
   daily_sales_service/sister_business_cash_v1.py
@@ -111,8 +126,19 @@ try:
     result=business_report_snapshot(conn,"2026-10-23",today())
     assert [x["code"] for x in result["businesses"]]==["dia","darma","bodyguard","mold"]
     assert "shared_post_toman" in result and "net_profit_after_shared_post" in result
-    assert any(getattr(r,"path",None)==ROOT+"/finance/outgoings/add" for r in app.routes)
-    assert any(getattr(r,"path",None)==ROOT+"/api/business-report.json" for r in app.routes)
+    route_map={(getattr(r,"path",None),verb)
+               for r in app.routes for verb in getattr(r,"methods",set())}
+    expected={(ROOT+"/finance/outgoings/add","POST"),
+              (ROOT+"/api/business-report.json","GET"),
+              (ROOT+"/finance/movements","GET"),
+              (ROOT+"/invoices/new","GET")}
+    missing=expected-route_map
+    if missing:
+        candidates=sorted(set(path for path,verb in route_map
+                              if path and ("/finance/" in path or "/invoices/" in path
+                                           or "business-report" in path)))
+        raise AssertionError("MISSING_LIVE_FINANCE_ROUTES "+
+                             repr(sorted(missing))+"; AVAILABLE="+repr(candidates[:70]))
     print("LIVE_SHIPPING_SCHEMA_SHARED_POST_REPORT_4_BRANDS_OK")
     print("CURRENT_SHARED_POST_TOMAN",result["shared_post_toman"])
     print("CURRENT_UNALLOCATED_RECEIPTS_TOMAN",result["unallocated_receipts_toman"])
