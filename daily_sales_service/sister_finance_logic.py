@@ -204,10 +204,9 @@ def sale_lines(conn,channel=None,from_date=None,to_date=None,limit=None,include_
         # One recognized sale per dispatched invoice; drafts are not revenue.
         sql="""SELECT i.id,i.invoice_date,c.name,
            COALESCE(SUM(l.qty),0) AS units,
-           COALESCE(SUM(l.qty*l.sale_unit),0) AS gross,
+           COALESCE(SUM(l.qty*l.sale_unit),0)+i.shipping_charge_toman AS gross,
            COALESCE(SUM(l.qty*l.purchase_unit),0) AS cogs,
-           COALESCE((SELECT d.shipping_toman FROM sister_mold_daily_orders d
-                     WHERE d.invoice_id=i.id),0) AS shipping
+           i.shipping_charge_toman AS shipping
            FROM sister_invoices i
            JOIN sister_invoice_customers c ON c.id=i.customer_id
            JOIN sister_invoice_lines l ON l.invoice_id=i.id
@@ -222,7 +221,7 @@ def sale_lines(conn,channel=None,from_date=None,to_date=None,limit=None,include_
             lines.append({"source":"mold","sale_id":"invoice:"+str(r["id"]),
                  "sale_date":r["invoice_date"],"title":"فاکتور #"+str(r["id"])+" · "+r["name"],
                  "packs":1,"units":int(r["units"]),"gross":gross,"fees":0,
-                 "cogs":cost,"shipping":shipping,"net":gross,"profit":gross-cost-shipping,
+                 "cogs":cost,"shipping":shipping,"net":gross,"profit":gross-cost,
                  "kind":"invoice","category":"قالب","business":"قالب"})
     lines.sort(key=lambda x:(x["sale_date"],x["sale_id"]),reverse=True)
     return lines[:int(limit)] if limit is not None else lines
@@ -238,7 +237,7 @@ def sales_report(conn,channel=None,from_date=None,to_date=None,limit=100,include
            "shipping":sum(int(r.get("shipping") or 0) for r in lines),
            "unknown_cost_lines":sum(1 for r in lines if r["cogs"] is None),
            "profit":None,"lines":lines[:limit]}
-    if total["unknown_cost_lines"]==0:total["profit"]=total["net"]-total["cogs_known"]-total["shipping"]
+    if total["unknown_cost_lines"]==0:total["profit"]=total["net"]-total["cogs_known"]
     mold=[r for r in lines if "قالب" in str(r.get("category") or "")]
     total["mold_orders"]=len(mold)
     total["mold_gross"]=sum(r["gross"] for r in mold)
@@ -246,7 +245,7 @@ def sales_report(conn,channel=None,from_date=None,to_date=None,limit=100,include
     total["mold_cogs_known"]=sum(r["cogs"] or 0 for r in mold)
     total["mold_shipping"]=sum(int(r.get("shipping") or 0) for r in mold)
     total["mold_unknown_cost_lines"]=sum(r["cogs"] is None for r in mold)
-    total["mold_profit"]=(total["mold_net"]-total["mold_cogs_known"]-total["mold_shipping"]
+    total["mold_profit"]=(total["mold_net"]-total["mold_cogs_known"]
                           if total["mold_unknown_cost_lines"]==0 else None)
     total["mold_invoice_count"]=sum(r["kind"]=="invoice" for r in mold)
     return total
@@ -274,7 +273,7 @@ def business_sales_report(conn,channel=None,from_date=None,to_date=None):
             item["cogs_known"]+=int(line["cogs"])
     for item in result.values():
         if not item["unknown_cost_lines"]:
-            item["profit"]=item["net"]-item["cogs_known"]-item["shipping"]
+            item["profit"]=item["net"]-item["cogs_known"]
     return sorted(result.values(),key=lambda item:(-item["gross"],item["business"]))
 
 
@@ -409,7 +408,7 @@ def invoice_claims(conn):
     """Outstanding confirmed invoices and unearned advances on draft invoices."""
     items=conn.execute("""SELECT i.status,
       COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l
-         WHERE l.invoice_id=i.id),0) AS gross,
+         WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman AS gross,
       COALESCE((SELECT SUM(p.amount) FROM sister_invoice_receipts p
          WHERE p.invoice_id=i.id),0) AS paid
       FROM sister_invoices i WHERE i.is_void=0""")
