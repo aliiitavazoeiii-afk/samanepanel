@@ -51,7 +51,7 @@ def index(q:str="",conn=Depends(conn_dep)):
 def origin_correction_form(conn=Depends(conn_dep)):
     rows=list(conn.execute("""SELECT i.id,i.invoice_date,i.status,i.version,
           c.name,COALESCE(SUM(l.qty*l.purchase_unit),0) AS cost,
-          COALESCE(SUM(l.qty*l.sale_unit),0) AS gross,
+          COALESCE(SUM(l.qty*l.sale_unit),0)+i.shipping_charge_toman AS gross,
           COALESCE((SELECT SUM(r.amount) FROM sister_invoice_receipts r
              WHERE r.invoice_id=i.id),0) AS paid
         FROM sister_invoices i
@@ -229,6 +229,7 @@ def new_invoice(conn=Depends(conn_dep)):
       qty[i].closest("tr").querySelector("[data-invoice-row]").textContent=fmt(line);
       sum+=line;
     }
+    sum+=number("shipping_charge");
     var amount=number("initial_amount");
     total.textContent=fmt(sum);profit.textContent=fmt(sum-cost);paid.textContent=fmt(amount);balance.textContent=fmt(sum-amount);
     form.elements["initial_amount"].max=String(sum);
@@ -240,6 +241,7 @@ def new_invoice(conn=Depends(conn_dep)):
   form.addEventListener("submit",function(ev){
     var grand=0;
     for(var i=0;i<qty.length;i++)grand+=(Number(qty[i].value)||0)*(monetary(sales[i].value));
+    grand+=number("shipping_charge");
     if(grand<=0||number("initial_amount")>grand){ev.preventDefault();alert("جمع فاکتور و مبلغ دریافتی را بررسی کن.");return;}
     document.getElementById("invoice-save-button").disabled=true;
   });
@@ -259,7 +261,8 @@ async def create(request:Request,conn=Depends(conn_dep)):
         iid=submit_invoice(conn,f.get("customer_name"),f.get("phone"),f.get("invoice_date"),
                            f.get("origin"),lines,f.get("notes"),f.get("request_key"),
                            f.get("initial_amount","0"),f.get("destination","mine"),
-                           f.get("paid_on",""),f.get("check_date",""),f.get("receipt_notes",""))
+                           f.get("paid_on",""),f.get("check_date",""),f.get("receipt_notes",""),
+                           shipping_charge=f.get("shipping_charge","0"))
     except (ImportErrorDetail,ValueError,TypeError) as ex:return form_error(ex,"invoices/new")
     return RedirectResponse(ROOT+"/invoices/"+str(iid),status_code=303)
 
@@ -312,6 +315,8 @@ def edit_form(invoice_id:int,conn=Depends(conn_dep)):
     var qty=Number(q[i].value)||0,amount=qty*(Number(String(s[i].value).replace(/[٬,\s]/g,""))||0);
     cost+=qty*(Number(String(c[i].value).replace(/[٬,\s]/g,""))||0);total+=amount;
     q[i].closest("tr").querySelector("[data-edit-row]").textContent=new Intl.NumberFormat("fa-IR").format(amount);}
+    var postage=Number(String(f.elements.shipping_charge.value||0).replace(/[٬,\s]/g,""))||0;
+    total+=postage;
     document.getElementById("edit-total").textContent=new Intl.NumberFormat("fa-IR").format(total);
     document.getElementById("edit-profit").textContent=new Intl.NumberFormat("fa-IR").format(total-cost);}
     f.addEventListener("input",refresh);refresh();})();</script>'''
@@ -337,7 +342,7 @@ async def edit_post(invoice_id:int,request:Request,conn=Depends(conn_dep)):
                      "sale":f.get("sale_"+key),"master_id":f.get("master_"+key)}
     try:edit_invoice(conn,invoice_id,f.get("customer_name"),f.get("phone"),
                      f.get("invoice_date"),lines,f.get("notes"),
-                     f.get("version"),f.get("request_key"))
+                     f.get("version"),f.get("request_key"),shipping_charge=f.get("shipping_charge"))
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return form_error(exc,"invoices/"+str(invoice_id)+"/edit")
     return RedirectResponse(ROOT+"/invoices/"+str(invoice_id),status_code=303)
@@ -368,7 +373,7 @@ def supplier(conn=Depends(conn_dep)):
     body+='<div class="m2-msg">مانده قدیمی مه هر هنوز با دفتر جدید تطبیق داده نشده است؛ عدد فعلی، مانده قطعی همه سال‌ها نیست.</div>'
     checks=list(conn.execute("""SELECT i.id AS invoice_id,c.name,i.origin,
         COALESCE((SELECT SUM(qty*sale_unit) FROM sister_invoice_lines
-            WHERE invoice_id=i.id),0) AS sale_total,
+            WHERE invoice_id=i.id),0)+i.shipping_charge_toman AS sale_total,
         COALESCE((SELECT SUM(amount) FROM sister_invoice_receipts
             WHERE invoice_id=i.id),0) AS received_total,
         COALESCE((SELECT SUM(amount) FROM sister_invoice_receipts
@@ -471,7 +476,7 @@ def purchase_add(master_id:int=Form(...),qty:str=Form(...),cost:str=Form(...),da
 def detail(invoice_id:int,conn=Depends(conn_dep)):
     try:inv,lines,receipts=invoice_detail(conn,invoice_id)
     except ImportErrorDetail as ex:return form_error(ex)
-    total=sum(r["qty"]*r["sale_unit"] for r in lines)
+    total=sum(r["qty"]*r["sale_unit"] for r in lines)+int(inv["shipping_charge_toman"])
     cost=sum(r["qty"]*r["purchase_unit"] for r in lines)
     paid=sum(r["amount"] for r in receipts)
     body='<h1>فاکتور شماره '+str(invoice_id)+'</h1><div class="m2-tabs"><a href="'+ROOT+'/invoices">فاکتورها</a><a href="'+ROOT+'/invoices/mehr">حساب مه هر</a>'
