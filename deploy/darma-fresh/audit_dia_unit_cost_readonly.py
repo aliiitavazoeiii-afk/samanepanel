@@ -53,7 +53,7 @@ try:
         heading("ACTUAL DIGIKALA DIA POSTED PACK COST SNAPSHOTS (LATEST 40)")
         rows("""SELECT s.sale_date,s.variant_id,p.title,s.qty AS packs,
             s.cost_toman AS posted_cost_per_pack,
-            COALESCE((SELECT SUM(x.units) FROM dk_variant_parts x
+            COALESCE((SELECT COUNT(*) FROM dk_variant_parts x
                   JOIN master_products m ON m.id=x.master_id
                   WHERE x.variant_id=s.variant_id AND m.category='شورت زنانه دیا'),0)
               AS dia_pieces_per_pack,
