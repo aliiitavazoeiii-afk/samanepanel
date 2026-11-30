@@ -196,7 +196,7 @@ def new_invoice(conn=Depends(conn_dep)):
             body+='</select></div></div>'
         elif len(choices)==1:
             body+='<input type="hidden" name="master_'+key+'" value="'+str(choices[0]["id"])+'">'
-    body+='<div class="m2-fields"><div><label>توضیحات فاکتور</label><textarea name="notes" maxlength="350"></textarea></div></div></section>'
+    body+='<div class="m2-fields"><div><label>پست دریافتی از مشتری (تومان)</label><input name="shipping_charge" id="invoice-post-received" type="number" min="0" value="0"></div><div><label>توضیحات فاکتور</label><textarea name="notes" maxlength="350"></textarea></div></div></section>'
     body+='<section class="m2-card"><h3>جمع فاکتور و دریافتی</h3>'
     body+='<div class="m2-finance-cards">'
     body+='<div class="m2-card"><small>جمع کل فاکتور</small><strong id="invoice-grand-total">۰</strong><span class="m2-unit">تومان</span></div>'
@@ -303,7 +303,7 @@ def edit_form(invoice_id:int,conn=Depends(conn_dep)):
                 body+='<option value="'+str(sku["id"])+'"'+chosen+'>'+e(sku["title"])+' / '+e(sku["color"])+'</option>'
             body+='</select></td></tr>'
     body+='</tbody></table></div>'
-    body+='<div class="m2-fields"><div><label>توضیحات</label><textarea name="notes" maxlength="350">'+e(inv["notes"])+'</textarea></div></div>'
+    body+='<div class="m2-fields"><div><label>پست دریافتی از مشتری (تومان)</label><input name="shipping_charge" type="number" min="0" value="'+str(inv["shipping_charge_toman"])+'"></div><div><label>توضیحات</label><textarea name="notes" maxlength="350">'+e(inv["notes"])+'</textarea></div></div>'
     body+='<div class="m2-finance-cards"><div class="m2-card"><small>جمع فروش جدید</small><strong id="edit-total">۰</strong></div>'
     body+='<div class="m2-card"><small>سود ناخالص جدید</small><strong id="edit-profit">۰</strong></div></div>'
     body+='<p class="m2-hint">جمع دریافتی ثبت‌شده: '+fmt(sum(x["amount"] for x in receipts))+' تومان. جمع فروش اصلاح‌شده نباید کمتر از این عدد باشد.</p>'
@@ -493,7 +493,7 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>سایز</th><th>تعداد</th><th>خرید هر عدد</th><th>فروش هر عدد</th><th>جمع فروش</th></tr></thead><tbody>'
     for r in lines:
         body+='<tr><td>'+e(r["size"])+'</td><td>'+fmt(r["qty"])+'</td><td>'+fmt(r["purchase_unit"])+'</td><td>'+fmt(r["sale_unit"])+'</td><td>'+fmt(r["qty"]*r["sale_unit"])+'</td></tr>'
-    body+='</tbody></table></div><div class="m2-finance-cards"><div class="m2-card"><small>کل فاکتور</small><strong>'+fmt(total)+'</strong></div>'
+    body+='</tbody></table></div><p class="m2-hint">پست دریافتی از مشتری: '+fmt(inv["shipping_charge_toman"])+' تومان؛ هزینه واقعی پست فقط از پرداختی‌های مشترک ثبت می‌شود.</p><div class="m2-finance-cards"><div class="m2-card"><small>کل فاکتور</small><strong>'+fmt(total)+'</strong></div>'
     body+='<div class="m2-card"><small>بهای کالا</small><strong>'+fmt(cost)+'</strong></div>'
     body+='<div class="m2-card"><small>سود ناخالص</small><strong>'+fmt(total-cost)+'</strong></div>'
     body+='<div class="m2-card"><small>دریافتی مشتری</small><strong>'+fmt(paid)+'</strong></div>'
