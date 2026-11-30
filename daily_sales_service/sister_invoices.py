@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS sister_invoices (
  id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES sister_invoice_customers(id),
  invoice_date TEXT NOT NULL, origin TEXT NOT NULL CHECK(origin IN ('home','factory')),
  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','dispatched')),
+ shipping_charge_toman INTEGER NOT NULL DEFAULT 0 CHECK(shipping_charge_toman>=0),
  notes TEXT NOT NULL DEFAULT '', posted_at TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sister_invoice_lines (
@@ -84,6 +85,8 @@ def ensure_schema(conn):
         conn.execute("ALTER TABLE sister_invoices ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
     if "voided_at" not in fields:
         conn.execute("ALTER TABLE sister_invoices ADD COLUMN voided_at TEXT")
+    if "shipping_charge_toman" not in fields:
+        conn.execute("ALTER TABLE sister_invoices ADD COLUMN shipping_charge_toman INTEGER NOT NULL DEFAULT 0 CHECK(shipping_charge_toman>=0)")
     from .mold_daily_orders_v1 import ensure_schema as ensure_mold_daily_schema
     ensure_mold_daily_schema(conn)
 
@@ -115,11 +118,12 @@ def _bank(conn,account_id,kind,amount,day,reference,party_code,party_title):
       (kind,party_id,account_id,movement_date,amount_toman,reference,note,created_at)
       VALUES (?,?,?,?,?,?,?,?)""",(kind,pid,aid,day,amount,reference,"ثبت خودکار فاکتور / حساب مه هر",now()))
 
-def create_invoice(conn,customer_name,phone,invoice_date,origin,lines,notes="",manage_tx=True):
+def create_invoice(conn,customer_name,phone,invoice_date,origin,lines,notes="",manage_tx=True,shipping_charge=0):
     name=_text(customer_name,120)
     if len(name)<2:raise ImportErrorDetail("نام مشتری را کامل وارد کن.")
     phone=_text(phone,40)
     day=_date(invoice_date)
+    postage=money(shipping_charge or 0)
     if origin not in ("home","factory"):raise ImportErrorDetail("مبدأ ارسال نامعتبر است.")
     normalized={}
     for size in SIZES:
@@ -144,8 +148,8 @@ def create_invoice(conn,customer_name,phone,invoice_date,origin,lines,notes="",m
           phone=CASE WHEN excluded.phone!='' THEN excluded.phone ELSE sister_invoice_customers.phone END""",(name,phone,now()))
         cid=conn.execute("SELECT id FROM sister_invoice_customers WHERE name=?",(name,)).fetchone()[0]
         cur=conn.execute("""INSERT INTO sister_invoices
-          (customer_id,invoice_date,origin,notes,created_at)
-          VALUES (?,?,?,?,?)""",(cid,day,origin,_text(notes),now()))
+          (customer_id,invoice_date,origin,shipping_charge_toman,notes,created_at)
+          VALUES (?,?,?,?,?,?)""",(cid,day,origin,postage,_text(notes),now()))
         iid=cur.lastrowid
         for size,(mid,qty,purchase,sale) in normalized.items():
             if qty:
@@ -227,7 +231,7 @@ def record_receipt(conn,invoice_id,amount,destination,paid_on,request_key,accoun
             ON c.id=i.customer_id WHERE i.id=?""",(int(invoice_id),)).fetchone()
         if not invoice:raise ImportErrorDetail("فاکتور پیدا نشد.")
         if invoice["is_void"]:raise ImportErrorDetail("فاکتور ابطال‌شده دریافت جدید نمی‌پذیرد.")
-        total=conn.execute("""SELECT SUM(qty*sale_unit) FROM sister_invoice_lines WHERE invoice_id=?""",(invoice_id,)).fetchone()[0] or 0
+        total=(conn.execute("""SELECT COALESCE(SUM(qty*sale_unit),0) FROM sister_invoice_lines WHERE invoice_id=?""",(invoice_id,)).fetchone()[0] or 0)+int(invoice["shipping_charge_toman"])
         paid=conn.execute("SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(invoice_id,)).fetchone()[0]
         if val+paid>total:raise ImportErrorDetail("پرداخت از مانده فاکتور بیشتر است.")
         if conn.execute("SELECT 1 FROM sister_invoice_receipts WHERE request_key=?",(key,)).fetchone():
@@ -397,7 +401,7 @@ def mehr_balance(conn):
 
 def submit_invoice(conn,customer_name,phone,invoice_date,origin,lines,notes,
                    request_key,initial_amount="0",destination="mine",
-                   paid_on="",check_date="",receipt_notes=""):
+                   paid_on="",check_date="",receipt_notes="",shipping_charge=0):
     """One atomic, idempotent creation + confirmation + optional initial payment.
 
     Existing invoice/dispatch/receipt operations remain separately supported
@@ -432,7 +436,7 @@ def submit_invoice(conn,customer_name,phone,invoice_date,origin,lines,notes,
                 item["master_id"]=int(rows[0][0])
             normalized[size]=item
         invoice_id=create_invoice(conn,customer_name,phone,invoice_date,origin,
-                                  normalized,notes,manage_tx=False)
+                                  normalized,notes,manage_tx=False,shipping_charge=shipping_charge)
         dispatch_invoice(conn,invoice_id,manage_tx=False)
         if amount:
             record_receipt(conn,invoice_id,amount,destination,paid_on or invoice_date,
@@ -452,14 +456,14 @@ def open_customer_invoices(conn,limit=None):
     sql="""
         SELECT i.id,i.invoice_date,c.name,c.phone,
           COALESCE((SELECT SUM(l.qty*l.sale_unit)
-                    FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) AS gross,
+                    FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman AS gross,
           COALESCE((SELECT SUM(r.amount)
                     FROM sister_invoice_receipts r WHERE r.invoice_id=i.id),0) AS paid
         FROM sister_invoices i
         JOIN sister_invoice_customers c ON c.id=i.customer_id
         WHERE i.status='dispatched' AND i.is_void=0
           AND COALESCE((SELECT SUM(l.qty*l.sale_unit)
-                         FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)
+                         FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman
               > COALESCE((SELECT SUM(r.amount)
                            FROM sister_invoice_receipts r WHERE r.invoice_id=i.id),0)
         ORDER BY i.invoice_date DESC,i.id DESC
@@ -748,7 +752,7 @@ def edit_invoice_date(conn,invoice_id,invoice_date,expected_version,request_key)
 
 
 def edit_invoice(conn,invoice_id,customer_name,phone,invoice_date,lines,notes,
-                 expected_version,request_key):
+                 expected_version,request_key,shipping_charge=None):
     """Correct an existing invoice atomically; never create a second sale."""
     try:iid=int(invoice_id);version=int(expected_version)
     except (TypeError,ValueError):raise ImportErrorDetail("شماره یا نسخه فاکتور نامعتبر است.")
@@ -787,7 +791,9 @@ def edit_invoice(conn,invoice_id,customer_name,phone,invoice_date,lines,notes,
                                "qty":qty,"purchase_unit":purchase,"sale_unit":sale})
         if not next_lines:raise ImportErrorDetail("حداقل یک ردیف دارای تعداد مثبت لازم است.")
         old_sales=sum(int(x["qty"])*int(x["sale_unit"]) for x in before["lines"])
-        new_sales=sum(x["qty"]*x["sale_unit"] for x in next_lines)
+        old_postage=int(inv["shipping_charge_toman"])
+        new_postage=old_postage if shipping_charge is None else money(shipping_charge or 0)
+        new_sales=sum(x["qty"]*x["sale_unit"] for x in next_lines)+new_postage
         paid=sum(int(x["amount"]) for x in before["receipts"])
         if new_sales<paid:
             raise ImportErrorDetail("مبلغ جدید فاکتور از دریافتی ثبت‌شده کمتر است؛ اول دریافتی را اصلاح کن.")
@@ -829,8 +835,8 @@ def edit_invoice(conn,invoice_id,customer_name,phone,invoice_date,lines,notes,
               (invoice_id,size,master_id,qty,purchase_unit,sale_unit)
               VALUES (?,?,?,?,?,?)""",
               (iid,line["size"],line["master_id"],line["qty"],line["purchase_unit"],line["sale_unit"]))
-        conn.execute("""UPDATE sister_invoices SET customer_id=?,invoice_date=?,notes=?,version=version+1
-            WHERE id=?""",(customer_id,day,memo,iid))
+        conn.execute("""UPDATE sister_invoices SET customer_id=?,invoice_date=?,notes=?,shipping_charge_toman=?,version=version+1
+            WHERE id=?""",(customer_id,day,memo,new_postage,iid))
         after=_invoice_snapshot(conn,iid)
         _audit_invoice(conn,iid,"edit",before,after,key)
         conn.execute("COMMIT")
@@ -871,7 +877,7 @@ def edit_invoice_receipt(conn,invoice_id,receipt_id,amount,paid_on,notes,check_d
         if new_destination!=old_destination and receipt["account_id"] is not None:
             raise ImportErrorDetail("این دریافت به بانک مشخص وصل شده؛ تغییر دریافت‌کننده نیازمند تطبیق حساب بانکی است.")
 
-        total=sum(int(x["qty"])*int(x["sale_unit"]) for x in before["lines"])
+        total=sum(int(x["qty"])*int(x["sale_unit"]) for x in before["lines"])+int(before["invoice"]["shipping_charge_toman"])
         others=sum(int(x["amount"]) for x in before["receipts"] if x["id"]!=rid)
         if others+val>total:
             raise ImportErrorDetail("جمع دریافتی‌ها نمی‌تواند از مبلغ فاکتور بیشتر شود.")
@@ -977,7 +983,7 @@ def invoice_audit(conn,invoice_id):
 def invoices(conn,query=""):
     q="%"+str(query or "").strip()+"%"
     return [dict(row) for row in conn.execute("""SELECT i.*,c.name,c.phone,
-      COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) gross,
+      COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman gross,
       COALESCE((SELECT SUM(l.qty*l.purchase_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) cogs,
       COALESCE((SELECT SUM(r.amount) FROM sister_invoice_receipts r WHERE r.invoice_id=i.id),0) paid
       FROM sister_invoices i JOIN sister_invoice_customers c ON c.id=i.customer_id
