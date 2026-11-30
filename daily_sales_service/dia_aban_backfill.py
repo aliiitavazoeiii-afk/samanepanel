@@ -134,7 +134,8 @@ def _plan(conn):
             sku=_master(conn,color,size)
             mid=int(sku["id"])
             components[mid]+=1
-            cost=dated_cost(conn,sku,DAY5 if exact else END)
+            from .dia_pack_cost_v1 import physical_piece_cost
+            cost=physical_piece_cost(conn,sku,len(colors),DAY5 if exact else END)
             if cost is None:
                 cost_known=False
             elif cost_known:
