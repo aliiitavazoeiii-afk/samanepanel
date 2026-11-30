@@ -18,6 +18,14 @@ class DiaHistoricalCorrectionTest(unittest.TestCase):
    for size in ("M","L","XL","XXL"):
     add_master(self.conn,"شورت زنانه دیا",code,"DIA "+color,size,color,0,65000)
   run(self.conn,apply=True)
+  # New backfills correctly use 25k for navy M, including two-packs.
+  # Recreate the OLD production snapshot (2 x 65k) in this isolated DB
+  # so historical reconciliation can prove it repairs the original error.
+  actual=self.conn.execute("""SELECT unit_cost_toman FROM dia_aban_manual_backfill
+    WHERE batch_key='dia-aban-1405-days-01-15-v1' AND row_key='navynavy_M'""").fetchone()[0]
+  self.assertEqual(actual,50000)
+  self.conn.execute("""UPDATE dia_aban_manual_backfill SET unit_cost_toman=130000
+    WHERE batch_key='dia-aban-1405-days-01-15-v1' AND row_key='navynavy_M'""")
 
  def snapshots(self):
   return [tuple(row) for row in self.conn.execute(
