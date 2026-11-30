@@ -30,7 +30,7 @@ assert need<=found,("Source router mismatch",sorted(need-found))
 print("REPOSITORY_FINANCE_ROUTES_REGISTERED_OK")
 PY
 echo "=== Isolated, stock-neutral tests (before any live patch) ==="
-for suite in test_shared_post_accounting_v1.py test_mold_daily_orders_v1.py test_business_comprehensive_report_v1.py test_dia_pack_cost_confirmed_v1.py test_dia_historical_cost_reconcile_v1.py; do
+for suite in test_public_finance_routes_v1.py test_shared_post_accounting_v1.py test_mold_daily_orders_v1.py test_business_comprehensive_report_v1.py test_dia_pack_cost_confirmed_v1.py test_dia_historical_cost_reconcile_v1.py; do
   "${DC[@]}" run --rm --no-deps -w /work -v "$PWD":/work:ro \
     -e PYTHONPATH=/work -e SALES_DB_PATH=/tmp/unified-post-isolated.sqlite3 \
     sister-digikala python -m unittest discover -s /work/tests -p "$suite" -v
