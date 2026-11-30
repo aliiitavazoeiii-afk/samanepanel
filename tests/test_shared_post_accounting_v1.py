@@ -52,7 +52,7 @@ class SharedPostAccountingTests(unittest.TestCase):
   self.assertEqual(info["net_profit_after_shared_post"],112000)
   mold=next(x for x in business_snapshot(self.conn) if x["code"]=="mold")
   self.assertEqual(mold["known_net"],260000)
-  self.assertIsNone(mold["cash_balance"])
+  self.assertIsNone(mold["cash_toman"])
   row=self.conn.execute("SELECT item_description,business_code FROM sister_manual_outgoings").fetchone()
   self.assertIsNone(row["business_code"])
   self.assertTrue(row["item_description"].startswith("[مشترک]"))
