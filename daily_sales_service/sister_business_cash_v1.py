@@ -189,6 +189,7 @@ def unallocated_summary(conn):
           AND cancelled_at IS NULL""").fetchone()
     out=conn.execute("""SELECT COUNT(*),COALESCE(SUM(amount_toman),0)
         FROM sister_manual_outgoings WHERE business_code IS NULL
+          AND NOT (kind='expense' AND category='post' AND item_description LIKE '[مشترک]%')
           AND cancelled_at IS NULL""").fetchone()
     return {"receipts_count":int(r[0]),"receipts_toman":int(r[1]),
             "outgoings_count":int(out[0]),"outgoings_toman":int(out[1])}
