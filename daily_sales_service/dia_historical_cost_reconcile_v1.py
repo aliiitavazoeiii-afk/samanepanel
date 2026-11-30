@@ -103,7 +103,7 @@ def build_plan(conn):
                 old_total//qty,goal,r["title"])
             if change:changes.append(change)
     if _table(conn,"dia_aban_manual_backfill"):
-        cur=conn.execute("""SELECT batch_key,row_key,sale_date,packs,units,
+        cur=conn.execute("""SELECT batch_key,row_key,sale_date,packs,units,size,
            unit_cost_toman,components_json,title FROM dia_aban_manual_backfill
            WHERE batch_key=? ORDER BY row_key""",(BATCH,))
         for r in cur:
@@ -123,12 +123,8 @@ def build_plan(conn):
             parts=[{**x,"pieces":normalized[x["id"]]} for x in products]
             if sum(int(x["pieces"]) for x in parts)*int(r["packs"])!=int(r["units"]):
                 raise ImportErrorDetail("Historical DIA unit count mismatch for "+r["row_key"])
-            if any(x["size"]!=r["row_key"].split("_")[-1] and
-                    not r["row_key"].endswith("_period") and
-                    not r["row_key"].endswith("_day5") for x in parts):
-                # Complex row keys contain size prior to _period or _day5;
-                # the unit count and IDs above remain authoritative.
-                pass
+            if any(x["size"]!=r["size"] for x in parts):
+                raise ImportErrorDetail("Historical DIA size mismatch for "+r["row_key"])
             goal=_pack_cost(parts)
             if goal is None:continue
             change=_record("dia-aban",
@@ -178,7 +174,19 @@ def apply(conn,expected_rows,expected_delta,expected_digest=None):
             stats["total_cogs_delta"]!=int(expected_delta) or
             (expected_digest and stats["digest"]!=expected_digest)):
             raise ImportErrorDetail("Live DIA corrections differ from reviewed preview: "+str(stats))
-        conn.executescript(AUDIT_SCHEMA)  # DDL inside the same transaction
+        # No executescript here: sqlite3.executescript implicitly COMMITs an
+        # open transaction. Keep all updates and audit rows truly atomic.
+        conn.execute("""CREATE TABLE IF NOT EXISTS dia_cogs_correction_audit_v1 (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ source TEXT NOT NULL,
+ record_key TEXT NOT NULL,
+ sale_date TEXT NOT NULL,
+ packs INTEGER NOT NULL,
+ old_unit_cost INTEGER NOT NULL,
+ new_unit_cost INTEGER NOT NULL,
+ delta_total INTEGER NOT NULL,
+ recorded_at TEXT NOT NULL,
+ UNIQUE(source,record_key,old_unit_cost,new_unit_cost))""")
         stamp=datetime.now(timezone.utc).isoformat()
         for x in changes:
             _update(conn,x)
