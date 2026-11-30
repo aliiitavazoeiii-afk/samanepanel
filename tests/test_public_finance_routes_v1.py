@@ -4,9 +4,13 @@ Import app in the same order used by Uvicorn. This catches nested router
 registration races before any deployment or live account modification.
 """
 import unittest
-from daily_sales_service.app import app,ROOT
+from daily_sales_service.app import app,ROOT,finalize_public_routes
 
 class PublicFinanceRoutesTest(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  finalize_public_routes()
+  finalize_public_routes()  # idempotency / duplicate route check
  def test_required_public_endpoints(self):
   actual={(r.path,method) for r in app.routes
           for method in getattr(r,"methods",set())}
