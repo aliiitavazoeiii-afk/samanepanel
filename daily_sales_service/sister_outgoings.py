@@ -65,7 +65,15 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
     remains an explicit unmatched supplier advance, never silently settled.
     """
     from .sister_business_cash_v1 import validate_business
-    business_code=validate_business(business_code)
+    # A shared postal payment spans all businesses and must not be
+    # assigned to an arbitrary brand cashbox.
+    shared_post=(str(business_code or "").strip()=="shared")
+    if shared_post:
+        if str(purpose).strip()!="expense:post":
+            raise ImportErrorDetail("پرداخت مشترک فقط برای پست/ارسال مجاز است.")
+        business_code=None
+    else:
+        business_code=validate_business(business_code)
     value=money(amount)
     if value<1:raise ImportErrorDetail("مبلغ پرداخت باید مثبت باشد.")
     day=valid_date(paid_on)
