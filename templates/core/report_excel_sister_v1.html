@@ -26,7 +26,7 @@
                 {% if b.sales_profit != None %}<strong>{{ b.sales_profit|groupnum }} تومان</strong>{% else %}<strong>نامشخص؛ بهای کالا ناقص</strong>{% endif %}
               </div>
               <div class="small">هزینه‌های جاری اختصاص‌یافته: <strong>{{ b.other_expenses|groupnum }} تومان</strong></div>
-              <div class="small">سود پس از هزینه‌های جاری:
+              <div class="small">سود پیش از سهم پست مشترک، پس از سایر هزینه‌های جاری:
                 {% if b.profit_after_expenses != None %}<strong>{{ b.profit_after_expenses|groupnum }} تومان</strong>{% else %}<strong>نامشخص</strong>{% endif %}
               </div>
               <hr>
@@ -46,6 +46,17 @@
           </div>
         </div>
       {% endfor %}
+      </div>
+      <div class="card mt-3" style="border:1px solid rgba(160,184,205,.25)">
+        <div class="card-body">
+          <h4>هزینه پست مشترک (تمام کسب‌وکارها)</h4>
+          <div class="h3">{{ sister_business_report.shared_post_toman|groupnum }} <small>تومان</small></div>
+          <p class="small text-secondary">جمع {{ sister_business_report.shared_post_count|groupnum }} پرداخت واقعی پست در همین بازه. این مبلغ یک بار در سود کل کم می‌شود؛ سهم هر کسب‌وکار هنوز تفکیک نشده و سود اختصاصی آن‌ها قبل از سهم پست مشترک است.</p>
+          <div>سود پس از هزینه‌های جاری و پست مشترک:
+          {% if sister_business_report.net_profit_after_shared_post != None %}
+          <strong>{{ sister_business_report.net_profit_after_shared_post|groupnum }} تومان</strong>
+          {% else %}<strong>نامشخص؛ فروش بدون دسته‌بندی یا بهای کالا ناقص است</strong>{% endif %}</div>
+        </div>
       </div>
       {% if sister_business_report.unallocated_receipts_count or sister_business_report.unallocated_outgoings_count %}
         <div class="alert alert-warning mt-3" role="status">
