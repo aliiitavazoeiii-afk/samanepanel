@@ -206,7 +206,9 @@ def sale_lines(conn,channel=None,from_date=None,to_date=None,limit=None,include_
            COALESCE(SUM(l.qty),0) AS units,
            COALESCE(SUM(l.qty*l.sale_unit),0)+i.shipping_charge_toman AS gross,
            COALESCE(SUM(l.qty*l.purchase_unit),0) AS cogs,
-           i.shipping_charge_toman AS shipping
+           i.shipping_charge_toman AS shipping_income,
+           COALESCE((SELECT d.shipping_toman FROM sister_mold_daily_orders d
+                     WHERE d.invoice_id=i.id),0) AS shipping
            FROM sister_invoices i
            JOIN sister_invoice_customers c ON c.id=i.customer_id
            JOIN sister_invoice_lines l ON l.invoice_id=i.id
@@ -218,10 +220,12 @@ def sale_lines(conn,channel=None,from_date=None,to_date=None,limit=None,include_
         for r in conn.execute(sql,args):
             gross,cost=int(r["gross"]),int(r["cogs"])
             shipping=int(r["shipping"])
+            shipping_income=int(r["shipping_income"])
             lines.append({"source":"mold","sale_id":"invoice:"+str(r["id"]),
                  "sale_date":r["invoice_date"],"title":"فاکتور #"+str(r["id"])+" · "+r["name"],
                  "packs":1,"units":int(r["units"]),"gross":gross,"fees":0,
-                 "cogs":cost,"shipping":shipping,"net":gross,"profit":gross-cost,
+                 "cogs":cost,"shipping":shipping,"shipping_income":shipping_income,
+                 "net":gross,"profit":gross-cost-shipping,
                  "kind":"invoice","category":"قالب","business":"قالب"})
     lines.sort(key=lambda x:(x["sale_date"],x["sale_id"]),reverse=True)
     return lines[:int(limit)] if limit is not None else lines
@@ -235,17 +239,19 @@ def sales_report(conn,channel=None,from_date=None,to_date=None,limit=100,include
            "net":sum(r["net"] for r in lines),
            "cogs_known":sum((r["cogs"] or 0) for r in lines),
            "shipping":sum(int(r.get("shipping") or 0) for r in lines),
+           "shipping_income":sum(int(r.get("shipping_income") or 0) for r in lines),
            "unknown_cost_lines":sum(1 for r in lines if r["cogs"] is None),
            "profit":None,"lines":lines[:limit]}
-    if total["unknown_cost_lines"]==0:total["profit"]=total["net"]-total["cogs_known"]
+    if total["unknown_cost_lines"]==0:total["profit"]=total["net"]-total["cogs_known"]-total["shipping"]
     mold=[r for r in lines if "قالب" in str(r.get("category") or "")]
     total["mold_orders"]=len(mold)
     total["mold_gross"]=sum(r["gross"] for r in mold)
     total["mold_net"]=sum(r["net"] for r in mold)
     total["mold_cogs_known"]=sum(r["cogs"] or 0 for r in mold)
     total["mold_shipping"]=sum(int(r.get("shipping") or 0) for r in mold)
+    total["mold_shipping_income"]=sum(int(r.get("shipping_income") or 0) for r in mold)
     total["mold_unknown_cost_lines"]=sum(r["cogs"] is None for r in mold)
-    total["mold_profit"]=(total["mold_net"]-total["mold_cogs_known"]
+    total["mold_profit"]=(total["mold_net"]-total["mold_cogs_known"]-total["mold_shipping"]
                           if total["mold_unknown_cost_lines"]==0 else None)
     total["mold_invoice_count"]=sum(r["kind"]=="invoice" for r in mold)
     return total
@@ -257,7 +263,7 @@ def business_sales_report(conn,channel=None,from_date=None,to_date=None):
         business=line.get("business") or _business_for_category(line["category"])
         item=result.setdefault(business,{
             "business":business,"orders":0,"packs":0,"units":0,
-            "gross":0,"fees":0,"net":0,"cogs_known":0,"shipping":0,
+            "gross":0,"fees":0,"net":0,"cogs_known":0,"shipping":0,"shipping_income":0,
             "unknown_cost_lines":0,"profit":None
         })
         item["orders"]+=1
@@ -267,13 +273,14 @@ def business_sales_report(conn,channel=None,from_date=None,to_date=None):
         item["fees"]+=int(line["fees"])
         item["net"]+=int(line["net"])
         item["shipping"]+=int(line.get("shipping") or 0)
+        item["shipping_income"]+=int(line.get("shipping_income") or 0)
         if line["cogs"] is None:
             item["unknown_cost_lines"]+=1
         else:
             item["cogs_known"]+=int(line["cogs"])
     for item in result.values():
         if not item["unknown_cost_lines"]:
-            item["profit"]=item["net"]-item["cogs_known"]
+            item["profit"]=item["net"]-item["cogs_known"]-item["shipping"]
     return sorted(result.values(),key=lambda item:(-item["gross"],item["business"]))
 
 
