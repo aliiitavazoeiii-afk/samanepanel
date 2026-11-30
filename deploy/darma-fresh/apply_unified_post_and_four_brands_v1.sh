@@ -21,7 +21,8 @@ done
 echo "=== Preflight: confirm expected API is registered by repository app ==="
 "${DC[@]}" run --rm --no-deps -w /work -v "$PWD":/work:ro -e PYTHONPATH=/work \
   sister-digikala python - <<'PY'
-from daily_sales_service.app import app,ROOT
+from daily_sales_service.app import app,ROOT,finalize_public_routes
+finalize_public_routes()
 found={(r.path,m) for r in app.routes for m in getattr(r,"methods",set())}
 need={(ROOT+"/finance/outgoings/add","POST"),
       (ROOT+"/api/business-report.json","GET"),
@@ -116,10 +117,11 @@ done
 echo "=== Health and live SQL schema checks ==="
 "${DC[@]}" exec -T sister-digikala python - <<'PY'
 import sqlite3
-from daily_sales_service.app import DB,app,ROOT
+from daily_sales_service.app import DB,app,ROOT,finalize_public_routes
 from daily_sales_service.engine import dbconnect
 from daily_sales_service.sister_finance_api import business_report_snapshot
 from daily_sales_service.effective_costs import today
+finalize_public_routes()
 conn=dbconnect(DB)
 try:
     assert any(x["name"]=="shipping_charge_toman" for x in conn.execute("PRAGMA table_info(sister_invoices)")), "No shipping-charge migration"
