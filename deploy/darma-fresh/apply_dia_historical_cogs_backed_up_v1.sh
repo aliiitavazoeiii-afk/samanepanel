@@ -66,7 +66,7 @@ def unchanged_fingerprint(db):
                 period_end,is_exact_day,title,size,packs,units,unit_price_toman,
                 unit_fee_toman,components_json,created_at
                 FROM dia_aban_manual_backfill ORDER BY batch_key,row_key""",
-      "invoice_lines":"SELECT * FROM sister_invoice_lines ORDER BY id",
+      "invoice_lines":"SELECT * FROM sister_invoice_lines ORDER BY invoice_id,size",
       "receipts":"SELECT * FROM sister_invoice_receipts ORDER BY id",
       "mehr":"SELECT * FROM sister_mehr_ledger ORDER BY id",
     }
