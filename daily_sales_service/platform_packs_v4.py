@@ -267,7 +267,8 @@ def book_bundle_sale(conn,channel,variant_id,packs,warehouse,sale_date,order_ref
             if not sku["active"]:raise ImportErrorDetail("یکی از رنگ‌ها یا سایزهای داخل پک غیرفعال شده است.")
             amount=quantities[mid]*n
             # Allow stock to go negative for a valid, confirmed sale.
-            unit=dated_cost(conn,dict(sku),day)
+            from .dia_pack_cost_v1 import physical_piece_cost
+            unit=physical_piece_cost(conn,dict(sku),len(parts),day)
             all_costs[mid]=unit
             if unit is None:cost_total=None
             elif cost_total is not None:cost_total+=int(unit)
