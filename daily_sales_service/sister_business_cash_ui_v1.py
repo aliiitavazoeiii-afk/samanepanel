@@ -75,7 +75,11 @@ def page_payments(conn):
     body+='<section class="m2-card m2-finance-section"><h3>ثبت پرداخت جدید</h3>'
     body+='<form method="post" action="'+ROOT+'/finance/outgoings/add" class="m2-finance-form" id="business-outgoing-form">'
     body+='<input type="hidden" name="request_key" value="'+_form_token()+'">'
-    body+='<div class="m2-fields"><div><label>۱. برای کدام کسب‌وکار پرداخت کردی؟</label>'+_business_select()+'</div></div>'
+    body+='<div class="m2-fields"><div><label>۱. برای کدام کسب‌وکار پرداخت کردی؟</label><select name="business_code" id="business-outgoing-business" required>'
+    body+='<option value="">انتخاب کسب‌وکار</option>'
+    for code,label in BUSINESSES:
+        body+='<option value="'+e(code)+'">'+e(label)+'</option>'
+    body+='<option value="shared">پست مشترک همه کسب‌وکارها</option></select></div></div>'
     body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
     body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
     body+='<div class="m2-fields">'
@@ -90,14 +94,14 @@ def page_payments(conn):
     body+='<div><label>توضیحات بیشتر (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش، نام فروشنده یا توضیح تکمیلی"></div>'
     body+='</div><div style="margin-top:16px"><button class="m2-btn" type="submit">ثبت این پرداخت</button></div>'
     body+='</div></div></form>'
-    body+='<p class="m2-hint">هر هزینه فقط به کسب‌وکار انتخاب‌شده نسبت داده می‌شود. ثبت هزینه جاری سند جدید خرید کالا یا بدهی تأمین‌کننده ایجاد نمی‌کند.</p>'
+    body+='<p class="m2-hint">پست مشترک به هیچ برند به‌صورت حدسی نسبت داده نمی‌شود؛ در هزینه‌های عمومی یک بار ثبت می‌شود. هزینه‌های دیگر متعلق به کسب‌وکار انتخابی‌اند.</p>'
     body+='</section>'
     body+=r'''<script>(function(){
       var f=document.getElementById("business-outgoing-form");
       if(!f)return;
       var biz=f.elements["business_code"],panel=document.getElementById("business-outgoing-details"),
           title=document.getElementById("business-outgoing-title");
-      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان"};
+      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان",shared:"پست مشترک همه کسب‌وکارها"};
       var required=["business-outgoing-purpose","business-outgoing-item","business-outgoing-amount","business-outgoing-day"];
       function sync(){
         var chosen=!!names[biz.value];
@@ -105,6 +109,11 @@ def page_payments(conn):
         panel.style.display=chosen?"block":"none";
         title.textContent=chosen?"جزئیات پرداخت "+names[biz.value]:"جزئیات پرداخت";
         required.forEach(function(id){document.getElementById(id).disabled=!chosen;});
+        var purpose=document.getElementById("business-outgoing-purpose");
+        Array.from(purpose.options).forEach(function(opt){
+           opt.disabled=(biz.value==="shared" && !!opt.value && opt.value!=="expense:post");
+        });
+        if(biz.value==="shared")purpose.value="expense:post";
       }
       biz.addEventListener("change",sync);
       sync();
@@ -115,7 +124,7 @@ def page_payments(conn):
         expenses=dict(EXPENSES)
         for r in rows:
             cat=r.get("business_code")
-            label=BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته")
+            label=("پست مشترک همه کسب‌وکارها" if cat is None and r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]") else BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته"))
             purpose=expenses.get(r["category"],"پرداخت تأمین‌کننده از سوابق قدیمی")
             body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+'</td><td>'+e(purpose)+'</td><td>'+e(r.get("item_description") or "—")+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
             if r["cancelled_at"]:
