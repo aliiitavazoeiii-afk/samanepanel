@@ -88,6 +88,7 @@ with sqlite3.connect("file:"+DB+"?mode=ro",uri=True) as src:
         print("DIA_COST_CORRECTION="+json.dumps(x,ensure_ascii=False,sort_keys=True))
     if backup_path.exists():fail("backup already exists")
     dest=sqlite3.connect(str(backup_path))
+    dest.row_factory=sqlite3.Row  # backup verification needs named columns like live DB
     try:
         src.backup(dest)
         result=dest.execute("PRAGMA integrity_check").fetchone()[0]
