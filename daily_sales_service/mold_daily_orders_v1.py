@@ -27,7 +27,7 @@ def order_history(conn,day=None,limit=200):
     sql="""SELECT d.invoice_id,d.shipping_toman,d.created_at,
          i.invoice_date,i.origin,i.status,i.is_void,c.name AS customer,
          COALESCE((SELECT SUM(l.qty) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) units,
-         COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) gross,
+         COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman gross,
          COALESCE((SELECT SUM(l.qty*l.purchase_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) cost,
          COALESCE((SELECT SUM(r.amount) FROM sister_invoice_receipts r WHERE r.invoice_id=i.id),0) paid
          FROM sister_mold_daily_orders d
@@ -43,7 +43,8 @@ def order_history(conn,day=None,limit=200):
     result=[]
     for r in conn.execute(sql,args):
         value=dict(r)
-        value["profit"]=int(value["gross"])-int(value["cost"])-int(value["shipping_toman"])
+        value["post_received"]=int(value["shipping_toman"])
+        value["profit"]=int(value["gross"])-int(value["cost"])
         value["balance"]=int(value["gross"])-int(value["paid"])
         result.append(value)
     return result
@@ -55,13 +56,13 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
 
     'home' deducts exact selected physical SKU(s); 'factory' creates exactly
     one Mehr purchase debt and never touches home stock. Shipping is recorded
-    once in a distinct linked row, and subtracted from cash/profit once.
+    once in a distinct linked row, as customer shipping revenue, not a cost. Actual postage is a shared payment.
     """
     from .sister_invoices import create_invoice,dispatch_invoice,record_receipt
     day=valid_date(sale_date)
     if day>today():raise ImportErrorDetail("تاریخ فروش نمی‌تواند در آینده باشد.")
     if origin not in ("home","factory"):raise ImportErrorDetail("محل ارسال باید خانه یا کارخانه باشد.")
-    cost_post=money(shipping or 0)
+    customer_post=money(shipping or 0)
     amount=money(initial_amount or 0)
     if amount and destination not in ("mine","mehr"):
         raise ImportErrorDetail("دریافت پول فقط «به من» یا «به مهر» است.")
@@ -98,7 +99,7 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
                           "master_id":r["master_id"]}
         total+=qty*sale
     if total<=0:raise ImportErrorDetail("حداقل یکی از سه سایز باید تعداد و قیمت فروش داشته باشد.")
-    if amount>total:raise ImportErrorDetail("مبلغ دریافتی نمی‌تواند از جمع فروش بیشتر باشد.")
+    if amount>total+customer_post:raise ImportErrorDetail("مبلغ دریافتی نمی‌تواند از جمع فاکتور شامل پست بیشتر باشد.")
     payment_day=valid_date(paid_on or day)
     if payment_day>today():raise ImportErrorDetail("تاریخ دریافت نمی‌تواند در آینده باشد.")
     conn.execute("BEGIN IMMEDIATE")
@@ -107,14 +108,14 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
         if prior:
             conn.execute("COMMIT")
             return int(prior[0])
-        iid=create_invoice(conn,name,"",day,origin,normalized,note,manage_tx=False)
+        iid=create_invoice(conn,name,"",day,origin,normalized,note,manage_tx=False,shipping_charge=customer_post)
         dispatch_invoice(conn,iid,manage_tx=False)
         if amount:
             record_receipt(conn,iid,amount,destination,payment_day,
                            "mold-daily-receipt:"+key,manage_tx=False)
         conn.execute("""INSERT INTO sister_mold_daily_orders
                     (invoice_id,shipping_toman,request_key,created_at)
-                    VALUES (?,?,?,?)""",(iid,cost_post,key,now()))
+                    VALUES (?,?,?,?)""",(iid,customer_post,key,now()))
         conn.execute("COMMIT")
         return int(iid)
     except Exception:
