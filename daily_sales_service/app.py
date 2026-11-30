@@ -243,23 +243,35 @@ if not any(
 # all modules are loaded: mount ONLY routes still missing, never duplicate an
 # existing method/path. This is registration-only; no DB changes.
 def _mount_missing_family_routes(family, label):
-    from fastapi import APIRouter
+    """Bind the already-created APIRoute objects to the live ASGI router.
+
+    In this app's circular-import order, repeated include_router() copies
+    are not visible on app.routes. All child routes here already contain their
+    complete /daily-sales prefix, dependencies, response metadata and endpoint.
+    Install the source APIRoutes directly into app.router.routes instead of
+    creating yet another potentially incomplete copied APIRouter.
+    """
+    from fastapi.routing import APIRoute
     present={(getattr(route,"path",None),method)
-             for route in app.routes
+             for route in app.router.routes
              for method in getattr(route,"methods",set())}
-    missing=APIRouter()
-    for route in family.routes:
-        methods=getattr(route,"methods",None)
+    added=0
+    for route in list(family.routes):
+        if not isinstance(route,APIRoute):
+            continue
+        methods=set(route.methods or ())
         if not methods:continue
         wanted={(route.path,method) for method in methods}
         absent=wanted-present
         if not absent:continue
         if absent!=wanted:
             raise RuntimeError("Partial route method registration in "+label+": "+str(absent))
-        missing.routes.append(route)
+        # Starlette routes are executable as-is. No endpoint, inventory or DB
+        # operations are invoked by registering an existing APIRoute.
+        app.router.routes.append(route)
         present|=wanted
-    if missing.routes:
-        app.include_router(missing)
+        added+=1
+    return added
 
 # Source of truth remains each family's router; the late pass repairs only
 # missing registrations and preserves existing paths/methods.
