@@ -24,7 +24,7 @@ def ensure_schema(conn):
     conn.executescript(SCHEMA)
 
 def order_history(conn,day=None,limit=200):
-    sql="""SELECT d.invoice_id,d.shipping_toman,d.created_at,
+    sql="""SELECT d.invoice_id,d.shipping_toman,i.shipping_charge_toman AS post_received,d.created_at,
          i.invoice_date,i.origin,i.status,i.is_void,c.name AS customer,
          COALESCE((SELECT SUM(l.qty) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0) units,
          COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman gross,
@@ -43,8 +43,7 @@ def order_history(conn,day=None,limit=200):
     result=[]
     for r in conn.execute(sql,args):
         value=dict(r)
-        value["post_received"]=int(value["shipping_toman"])
-        value["profit"]=int(value["gross"])-int(value["cost"])
+        value["profit"]=int(value["gross"])-int(value["cost"])-int(value["shipping_toman"])
         value["balance"]=int(value["gross"])-int(value["paid"])
         result.append(value)
     return result
@@ -56,7 +55,7 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
 
     'home' deducts exact selected physical SKU(s); 'factory' creates exactly
     one Mehr purchase debt and never touches home stock. Shipping is recorded
-    once in a distinct linked row, as customer shipping revenue, not a cost. Actual postage is a shared payment.
+    as invoice revenue. Legacy order-level costs retain their original meaning.
     """
     from .sister_invoices import create_invoice,dispatch_invoice,record_receipt
     day=valid_date(sale_date)
@@ -115,7 +114,7 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
                            "mold-daily-receipt:"+key,manage_tx=False)
         conn.execute("""INSERT INTO sister_mold_daily_orders
                     (invoice_id,shipping_toman,request_key,created_at)
-                    VALUES (?,?,?,?)""",(iid,customer_post,key,now()))
+                    VALUES (?,?,?,?)""",(iid,0,key,now()))
         conn.execute("COMMIT")
         return int(iid)
     except Exception:
