@@ -25,8 +25,8 @@ def daily_mold_page(conn,day=""):
        ("تعداد قالب",stats["units"],"عدد"),
        ("جمع فروش",stats["gross"],"تومان"),
        ("بهای خرید",stats["cogs_known"],"تومان"),
-       ("هزینه پست",stats["shipping"],"تومان"),
-       ("سود فروش",stats["profit"],"تومان · پس از بهای خرید و هزینه پست"),
+       ("پست دریافتی از مشتری",stats["shipping_income"],"تومان"),
+       ("سود فروش",stats["profit"],"تومان · شامل پست دریافتی؛ هزینه پرداختی جدا"),
     ]
     body+='<div class="m2-finance-cards">'
     for title,value,unit in summary:
@@ -72,10 +72,10 @@ def daily_mold_page(conn,day=""):
         body+='</select></div>'
     body+='</div>'
     body+='<div class="m2-fields" style="margin-top:14px">'
-    body+='<div><label>هزینه پست این سفارش (تومان)</label><input type="number" name="shipping" id="mold-daily-shipping" min="0" value="0" required></div>'
+    body+='<div><label>پست دریافتی از مشتری (تومان)</label><input type="number" name="shipping" id="mold-daily-shipping" min="0" value="0" required></div>'
     body+='<div><label>توضیحات (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش یا جزئیات ارسال"></div></div>'
     body+='<div class="m2-finance-cards" style="margin-top:14px">'
-    for title,element in (("جمع فروش","mold-daily-gross"),("جمع بهای خرید","mold-daily-cost"),("هزینه پست","mold-daily-post"),("سود پس از پست","mold-daily-profit")):
+    for title,element in (("جمع فروش","mold-daily-gross"),("جمع بهای خرید","mold-daily-cost"),("پست دریافتی","mold-daily-post"),("سود فروش شامل پست","mold-daily-profit")):
         body+='<div class="m2-card m2-finance-tile"><small>'+title+'</small><strong id="'+element+'" class="m2-finance-value">۰</strong><span class="m2-unit">تومان</span></div>'
     body+='</div>'
     body+='<details class="m2-card" style="margin-top:14px"><summary style="cursor:pointer">ثبت دریافتی مشتری همراه همین فروش (اختیاری)</summary>'
@@ -84,7 +84,7 @@ def daily_mold_page(conn,day=""):
     body+='<div><label>دریافت وجه توسط</label><select name="destination"><option value="mine">به من</option><option value="mehr">مستقیم به مهر (تهاتر)</option></select></div>'
     body+='<div><label>تاریخ دریافت</label><input name="paid_on" type="date" value="'+e(selected)+'"></div>'
     body+='</div><p class="m2-hint">دریافت به من در صندوق قالب و دریافت به مهر فقط در حساب مهر منظور می‌شود. ثبت فاکتور فروش را دوباره در دریافتی‌ها وارد نکن.</p></details>'
-    body+='<p class="m2-hint">خانه: فقط موجودی کالای انتخاب‌شده کم می‌شود. کارخانه: خرید مستقیم ثبت و بدهی مهر ایجاد می‌شود؛ موجودی خانه تغییر نمی‌کند. هزینه پست یک بار از سود و صندوق قالب کم می‌شود.</p>'
+    body+='<p class="m2-hint">پست این فرم، مبلغ دریافت‌شده از مشتری است و به کل فاکتور اضافه می‌شود. هزینه واقعی پست را فقط یک بار از پرداختی‌ها، گزینه «پست مشترک همه کسب‌وکارها» ثبت کن. خانه: کسر موجودی؛ کارخانه: ثبت بدهی خرید مهر.</p>'
     body+='<div style="margin-top:15px"><button id="mold-daily-submit" class="m2-btn" type="submit">ثبت فروش و محاسبه نهایی</button></div>'
     body+='</form></section>'
     body+=r'''<script>(function(){
@@ -114,11 +114,11 @@ def daily_mold_page(conn,day=""):
           });
           var shipping=num("shipping");
           ["gross","cost","post","profit"].forEach(function(key){
-             var v=key==="gross"?gross:key==="cost"?cost:key==="post"?shipping:gross-cost-shipping;
+             var v=key==="gross"?gross+shipping:key==="cost"?cost:key==="post"?shipping:gross+shipping-cost;
              document.getElementById("mold-daily-"+key).textContent=format(v);
           });
           document.getElementById("mold-daily-home-skus").style.display=form.elements.origin.value==="home"?"":"none";
-          form.elements.initial_amount.max=String(gross);
+          form.elements.initial_amount.max=String(gross+shipping);
        }
        form.addEventListener("input",update);
        form.addEventListener("change",update);
@@ -131,7 +131,7 @@ def daily_mold_page(conn,day=""):
                 event.preventDefault();alert("برای ارسال از خانه، مدل و رنگ دقیق هر سایز را انتخاب کن.");
              }
           });
-          if(count===0||sum===0||num("initial_amount")>sum){
+          if(count===0||sum===0||num("initial_amount")>sum+num("shipping")){
              event.preventDefault();alert("تعداد، قیمت‌ها و دریافتی را بررسی کن.");
           }
           if(!event.defaultPrevented)document.getElementById("mold-daily-submit").disabled=true;
@@ -140,11 +140,11 @@ def daily_mold_page(conn,day=""):
     })();</script>'''
     body+='<section class="m2-card m2-finance-section"><h3>فروش‌های ثبت‌شده این روز</h3>'
     if orders:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>فاکتور</th><th>مشتری</th><th>ارسال از</th><th>تعداد</th><th>فروش</th><th>بهای خرید</th><th>پست</th><th>سود</th><th>دریافتی</th><th>مانده</th></tr></thead><tbody>'
+        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>فاکتور</th><th>مشتری</th><th>ارسال از</th><th>تعداد</th><th>فروش</th><th>بهای خرید</th><th>پست دریافتی</th><th>سود</th><th>دریافتی</th><th>مانده</th></tr></thead><tbody>'
         for order in orders:
             body+='<tr><td><a href="'+ROOT+'/invoices/'+str(order["invoice_id"])+'">#'+str(order["invoice_id"])+'</a></td>'
             body+='<td>'+e(order["customer"])+'</td><td>'+("خانه" if order["origin"]=="home" else "کارخانه")+'</td>'
-            for key in ("units","gross","cost","shipping_toman","profit","paid","balance"):
+            for key in ("units","gross","cost","post_received","profit","paid","balance"):
                 body+='<td>'+fmt(order[key])+'</td>'
             body+='</tr>'
         body+='</tbody></table></div>'
