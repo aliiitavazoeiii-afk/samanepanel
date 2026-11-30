@@ -164,15 +164,15 @@ def _update(conn,x):
         raise ImportErrorDetail("A DIA sale changed during reconciliation; rollback "+src+":"+x["key"])
 
 def apply(conn,expected_rows,expected_delta,expected_digest=None):
-    if expected_rows is None or expected_delta is None:
-        raise ImportErrorDetail("Explicit correction size and total delta are required")
+    if expected_rows is None or expected_delta is None or not expected_digest:
+        raise ImportErrorDetail("Exact correction row count, total delta and preview digest are required")
     conn.execute("BEGIN IMMEDIATE")
     try:
         changes=build_plan(conn)
         stats=totals(changes)
         if (stats["rows"]!=int(expected_rows) or
             stats["total_cogs_delta"]!=int(expected_delta) or
-            (expected_digest and stats["digest"]!=expected_digest)):
+            stats["digest"]!=expected_digest):
             raise ImportErrorDetail("Live DIA corrections differ from reviewed preview: "+str(stats))
         # No executescript here: sqlite3.executescript implicitly COMMITs an
         # open transaction. Keep all updates and audit rows truly atomic.
