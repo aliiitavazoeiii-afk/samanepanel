@@ -131,7 +131,7 @@ def page_payments(conn):
                 body+='ابطال‌شده'
             else:
                 body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'این پرداخت ابطال شود؟\')">ابطال</button></form>'
-            if r.get("business_code") is None and not r["cancelled_at"]:
+            if r.get("business_code") is None and not r["cancelled_at"] and not (r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]")):
                 body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
                 body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="outgoing"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
                 body+=_business_select()+'<button class="m2-btn" type="submit">تخصیص سند قدیمی</button></form>'
