@@ -267,6 +267,53 @@ from .sister_finance_api import router as _finance_routes
 from .sister_business_cash_routes_v1 import router as _business_cash_routes
 from .sister_invoice_api import router as _invoice_routes
 from .sister_purchase_api import router as _purchase_routes
+def finalize_public_routes():
+    """Complete router copying *after* all circular imports have settled.
+
+    FastAPI include_router copies the routes present at that moment. When
+    master_v2_api is still initializing, its later finance/invoice children
+    can be absent from app.routes even though they exist on their own routers.
+    The public ASGI startup is necessarily after Python import completion.
+    This is registration-only: no invoice, cash or stock writes.
+    """
+    from .master_v2_api import router as full_master_router
+    from .sister_finance_api import router as full_finance_router
+    from .sister_business_cash_routes_v1 import router as full_cash_router
+    from .sister_invoice_api import router as full_invoice_router
+    from .sister_purchase_api import router as full_purchase_router
+    for family,label in (
+        (full_master_router,"master"),
+        (full_finance_router,"finance"),
+        (full_cash_router,"business cash"),
+        (full_invoice_router,"invoice"),
+        (full_purchase_router,"purchases"),
+    ):
+        _mount_missing_family_routes(family,label)
+    found={(r.path,method) for r in app.routes
+           for method in getattr(r,"methods",set())}
+    expected={
+        (ROOT+"/finance/outgoings/add","POST"),
+        (ROOT+"/finance/movements","GET"),
+        (ROOT+"/api/business-report.json","GET"),
+        (ROOT+"/finance/business-cash","GET"),
+        (ROOT+"/invoices/new","GET"),
+        (ROOT+"/platforms/mold/daily/add","POST"),
+    }
+    missing=expected-found
+    if missing:
+        raise RuntimeError("Public finance routes missing after finalization: "+repr(sorted(missing)))
+    return len(found)
+
+
+# Registration sometimes happens during an import cycle. Retry once at ASGI
+# startup, when master + finance module bodies have definitively completed.
+# Fail server startup if the essential routes are still missing.
+@app.on_event("startup")
+def _ensure_public_routes_on_startup():
+    finalize_public_routes()
+
+# Harmless best-effort import-time attempt for normal, non-circular imports.
+# Full registration is revalidated at startup, not assumed from this attempt.
 for _family,_name in (
     (_finance_routes,"finance"),
     (_business_cash_routes,"business cash"),
