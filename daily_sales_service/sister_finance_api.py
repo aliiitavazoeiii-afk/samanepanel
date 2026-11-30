@@ -74,9 +74,9 @@ def finance_home(conn=Depends(conn_dep)):
                  ("فروش ثبت‌شده",sales["gross"],"تومان"),
                  ("کارمزدها",sales["fees"],"تومان"),
                  ("بهای تمام‌شده ثبت‌شده",sales["cogs_known"],"تومان · به‌جز موارد نامشخص"),
-                 ("سود فروش پس از کالا و پست فاکتور",sales["profit"],"تومان · در صورت تکمیل بها"),
+                 ("سود فروش با پست دریافتی",sales["profit"],"تومان · پیش از کسر هزینه‌های مشترک"),
                  ("سود کل قالب‌ها",sales["mold_profit"],"تومان · فروش قالب و فاکتورهای ارسال‌شده"),
-                 ("هزینه‌های جاری ثبت‌شده",expense_total(conn),"تومان · به‌جز پست درج‌شده داخل فاکتور قالب"),
+                 ("هزینه‌های جاری و پست پرداختی واقعی",expense_total(conn),"تومان · ثبت از پرداختی‌ها، بدون تکرار"),
                  ("سود فروش پس از هزینه‌های جاری",
                   (sales["profit"]-expense_total(conn) if sales["profit"] is not None else None),
                   "تومان · بدون دوباره‌شماری پرداخت خرید کالا")])
@@ -267,16 +267,16 @@ def all_sales(channel:str="",from_date:str="",to_date:str="",conn=Depends(conn_d
                  ("هزینه پلتفرم",report["fees"],"تومان"),
                  ("خالص قابل دریافت",report["net"],"تومان"),
                  ("بهای تمام‌شده",report["cogs_known"],"تومان · ثبت‌شده"),
-                 ("هزینه پست فاکتورهای قالب",report["shipping"],"تومان · هر سفارش فقط یک بار"),
-                 ("سود",report["profit"],"تومان · پس از کارمزد، بهای کالا و پست فاکتور")])
+                 ("پست دریافتی از مشتری قالب",report["shipping_income"],"تومان · جزو مبلغ فروش و فاکتور"),
+                 ("سود فروش",report["profit"],"تومان · قبل از هزینه‌های جاری و پست پرداختی مشترک")])
     if report["unknown_cost_lines"]:body+=f'<div class="m2-msg">{report["unknown_cost_lines"]} ردیف فاقد بهای تمام‌شده است؛ سود کل نامشخص است.</div>'
     business_rows=business_sales_report(conn,channel or None,from_date or None,to_date or None)
     body+='<section class="m2-card m2-finance-section"><h3>تفکیک فروش کسب‌وکارها</h3>'
     body+='<p class="m2-hint">فروش هر کسب‌وکار از نوع کالای فروخته‌شده تعیین می‌شود؛ واریزی پلتفرم فروش تازه نیست. کالاهای نامشخص یا ترکیبی حدسی تقسیم نمی‌شوند.</p>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>تعداد بسته</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>پست فاکتور</th><th>سود</th></tr></thead><tbody>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>تعداد بسته</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>پست دریافتی</th><th>سود</th></tr></thead><tbody>'
     for x in business_rows:
         body+=f'<tr><th>{e(x["business"])}</th><td>{fmt(x["packs"])}</td><td>{fmt(x["units"])}</td><td>{fmt(x["gross"])}</td><td>{fmt(x["fees"])}</td>'
-        body+=f'<td>{fmt(x["cogs_known"]) if not x["unknown_cost_lines"] else "ناقص"}</td><td>{fmt(x["shipping"])}</td><td>{fmt(x["profit"])}</td></tr>'
+        body+=f'<td>{fmt(x["cogs_known"]) if not x["unknown_cost_lines"] else "ناقص"}</td><td>{fmt(x["shipping_income"])}</td><td>{fmt(x["profit"])}</td></tr>'
     if not business_rows:
         body+='<tr><td colspan="8">فروشی در این بازه ثبت نشده است.</td></tr>'
     body+='</tbody></table></div></section>'
@@ -315,6 +315,13 @@ def business_report_snapshot(conn,start,end):
            AND business_code IS NOT NULL AND paid_on>=? AND paid_on<=?
          GROUP BY business_code""",(start,end))
     expenses={r["business_code"]:dict(r) for r in expense_rows}
+    # Deliberately common postage remains unallocated to any brand;
+    # report its real cost once at company level (and never in unknown bucket).
+    shared_post=conn.execute("""SELECT COUNT(*) AS documents,
+         COALESCE(SUM(amount_toman),0) AS amount
+         FROM sister_manual_outgoings WHERE kind='expense' AND category='post'
+         AND business_code IS NULL AND item_description LIKE '[مشترک]%'
+         AND cancelled_at IS NULL AND paid_on>=? AND paid_on<=?""",(start,end)).fetchone()
     known_labels={"mold":"قالب","dia":"دیا","darma":"دارما","bodyguard":"بادیگارد"}
     results=[]
     for code,label in BUSINESSES:
@@ -352,7 +359,17 @@ def business_report_snapshot(conn,start,end):
             "unallocated_receipts_count":missing["receipts_count"],
             "unallocated_receipts_toman":missing["receipts_toman"],
             "unallocated_outgoings_count":missing["outgoings_count"],
-            "unallocated_outgoings_toman":missing["outgoings_toman"]}
+            "unallocated_outgoings_toman":missing["outgoings_toman"],
+            "shared_post_count":int(shared_post["documents"]),
+            "shared_post_toman":int(shared_post["amount"]),
+            "sum_business_profit_after_expenses":(
+                sum(x["profit_after_expenses"] for x in results)
+                if all(x["profit_after_expenses"] is not None for x in results)
+                and not extra else None),
+            "net_profit_after_shared_post":(
+                sum(x["profit_after_expenses"] for x in results)-int(shared_post["amount"])
+                if all(x["profit_after_expenses"] is not None for x in results)
+                and not extra else None)}
 
 @router.get(ROOT+"/api/business-report.json")
 def business_report_api(start:str,end:str,conn=Depends(conn_dep)):
