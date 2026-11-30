@@ -235,3 +235,42 @@ if not any(
 ):
     from .platform_api import add_mold_daily
     app.add_api_route(_MOLD_DAILY_POST, add_mold_daily, methods=["POST"])
+
+# FastAPI copies child APIRouter routes when include_router() is invoked.
+# Some sibling modules can import app while master_v2_api is still being
+# initialized, causing nested finance/invoice routes to be absent from the
+# public app despite being defined later in their own routers. At this point
+# all modules are loaded: mount ONLY routes still missing, never duplicate an
+# existing method/path. This is registration-only; no DB changes.
+def _mount_missing_family_routes(family, label):
+    from fastapi import APIRouter
+    present={(getattr(route,"path",None),method)
+             for route in app.routes
+             for method in getattr(route,"methods",set())}
+    missing=APIRouter()
+    for route in family.routes:
+        methods=getattr(route,"methods",None)
+        if not methods:continue
+        wanted={(route.path,method) for method in methods}
+        absent=wanted-present
+        if not absent:continue
+        if absent!=wanted:
+            raise RuntimeError("Partial route method registration in "+label+": "+str(absent))
+        missing.routes.append(route)
+        present|=wanted
+    if missing.routes:
+        app.include_router(missing)
+
+# Source of truth remains each family's router; the late pass repairs only
+# missing registrations and preserves existing paths/methods.
+from .sister_finance_api import router as _finance_routes
+from .sister_business_cash_routes_v1 import router as _business_cash_routes
+from .sister_invoice_api import router as _invoice_routes
+from .sister_purchase_api import router as _purchase_routes
+for _family,_name in (
+    (_finance_routes,"finance"),
+    (_business_cash_routes,"business cash"),
+    (_invoice_routes,"invoice"),
+    (_purchase_routes,"purchases"),
+):
+    _mount_missing_family_routes(_family,_name)
