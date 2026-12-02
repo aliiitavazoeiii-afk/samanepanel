@@ -340,6 +340,8 @@ def business_report_snapshot(conn,start,end):
             "shipping":int(record["shipping"]) if record else 0,
             "unknown_cost_lines":int(record["unknown_cost_lines"]) if record else 0,
             "sales_profit":profit,
+            "channels":record.get("channels",{}) if record else {},
+            "sale_row_count":int(record["orders"]) if record else 0,
             "other_expenses":other_expense,
             "profit_after_expenses":(profit-other_expense if profit is not None else None),
             "cash_inflow":position["inflow"],
