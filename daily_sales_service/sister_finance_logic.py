@@ -264,8 +264,23 @@ def business_sales_report(conn,channel=None,from_date=None,to_date=None):
         item=result.setdefault(business,{
             "business":business,"orders":0,"packs":0,"units":0,
             "gross":0,"fees":0,"net":0,"cogs_known":0,"shipping":0,"shipping_income":0,
-            "unknown_cost_lines":0,"profit":None
+            "unknown_cost_lines":0,"profit":None,"channels":{}
         })
+        # DigiKala daily imports aggregate by variant+date; these are sale
+        # rows, NOT verified customer order IDs. Keep historical 'orders'
+        # for compatibility, expose the correct per-channel row counts.
+        key="invoice" if line["kind"]=="invoice" else str(line["source"])
+        ch=item["channels"].setdefault(key,{
+            "sale_rows":0,"units":0,"gross":0,"fees":0,"cogs_known":0,
+            "shipping":0,"unknown_cost_lines":0,"profit":None
+        })
+        ch["sale_rows"]+=1
+        ch["units"]+=int(line["units"])
+        ch["gross"]+=int(line["gross"])
+        ch["fees"]+=int(line["fees"])
+        ch["shipping"]+=int(line.get("shipping") or 0)
+        if line["cogs"] is None:ch["unknown_cost_lines"]+=1
+        else:ch["cogs_known"]+=int(line["cogs"])
         item["orders"]+=1
         item["packs"]+=int(line["packs"])
         item["units"]+=int(line["units"])
@@ -281,6 +296,10 @@ def business_sales_report(conn,channel=None,from_date=None,to_date=None):
     for item in result.values():
         if not item["unknown_cost_lines"]:
             item["profit"]=item["net"]-item["cogs_known"]-item["shipping"]
+        for channel in item["channels"].values():
+            if not channel["unknown_cost_lines"]:
+                channel["profit"]=(channel["gross"]-channel["fees"]-
+                                   channel["cogs_known"]-channel["shipping"])
     return sorted(result.values(),key=lambda item:(-item["gross"],item["business"]))
 
 
