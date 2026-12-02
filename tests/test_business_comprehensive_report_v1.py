@@ -47,10 +47,10 @@ class BusinessComprehensiveReportTests(unittest.TestCase):
   mock_lines=[
    {"sale_date":"2026-12-02","sale_id":"dk:1","business":"دیا","category":"شورت زنانه دیا",
     "kind":"digikala","source":"digikala","packs":2,"units":6,
-    "gross":600000,"fees":90000,"cogs":300000},
+    "gross":600000,"fees":90000,"net":510000,"cogs":300000},
    {"sale_date":"2026-12-02","sale_id":"site:2","business":"دیا","category":"شورت زنانه دیا",
     "kind":"v4","source":"site","packs":1,"units":2,
-    "gross":200000,"fees":0,"cogs":110000},
+    "gross":200000,"fees":0,"net":200000,"cogs":110000},
   ]
   with patch("daily_sales_service.sister_finance_logic.sale_lines",return_value=mock_lines):
    result=business_sales_report(self.db)
