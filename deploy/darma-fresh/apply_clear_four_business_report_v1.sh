@@ -15,8 +15,8 @@ echo "=== Verify report sources and isolated report tests ==="
   -s /work/tests -p 'test_business_comprehensive_report_v1.py' -v
 
 echo "=== Check new template syntax via running Django (not yet installed) ==="
-"${DC[@]}" exec -T web python -c \
- 'import django,sys;django.setup();from django.template import Engine;Engine.get_default().from_string(sys.stdin.read());print("NEW_REPORT_TEMPLATE_SYNTAX_OK")' \
+"${DC[@]}" exec -T web python manage.py shell -c \
+ 'import sys;from django.template import engines;engines["django"].engine.from_string(sys.stdin.read());print("NEW_REPORT_TEMPLATE_SYNTAX_OK")' \
  < templates/core/report_excel_sister_v1.html
 
 echo REPORT_REDESIGN_ISOLATED_TESTS_OK
