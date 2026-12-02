@@ -43,6 +43,49 @@
      </tbody>
     </table>
    </div>
+   {% if sister_business_report.mehr_summary %}
+   {% with m=sister_business_report.mehr_summary %}
+   <section class="card mt-4 mb-3" style="border:1px solid rgba(160,184,205,.25)" aria-label="وضعیت مهر و پیش‌دریافت مشتری">
+    <div class="card-body">
+     <h4 class="mb-2">حساب مهر و پیش‌دریافت مشتریان</h4>
+     <div class="small text-secondary mb-3">مانده‌های مهر تا امروز هستند و مستقل از بازه فروش انتخابی‌اند. طلب فاکتوری و مبالغ نزد من، به بدهی خالص دوباره اضافه نمی‌شوند.</div>
+     <div class="row g-3">
+      <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+       <div class="text-secondary small">بدهی خالص من به مهر</div>
+       <div class="h4">{{ m.net_payable|groupnum }} تومان</div>
+       <div class="small text-secondary">پس از احتساب وجوه مشتری نزد مهر و تهاترهای ثبت‌شده</div>
+      </div></div>
+      <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+       <div class="text-secondary small">طلب من از مهر بابت فاکتورها</div>
+       <div class="h4">{{ m.invoice_claim_before_other_debts|groupnum }} تومان</div>
+       <div class="small text-secondary">مازاد در بعضی فاکتورها؛ پیش از کسر بدهی‌های دیگر. طلب خالص کل دفتر: {{ m.net_receivable|groupnum }} تومان</div>
+      </div></div>
+      <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+       <div class="text-secondary small">سهم بهای خرید مهر از دریافتی‌های نزد من</div>
+       <div class="h4">{{ m.owner_receipts_supplier_share_before_settlement|groupnum }} تومان</div>
+       <div class="small text-secondary">بخش دریافتی که از سود بالقوه فاکتورهای کارخانه بیشتر است؛ قبل از تسویه‌های مهر، نه بدهی اضافه یا مانده فعلی پرداخت‌نشده</div>
+      </div></div>
+      <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+       <div class="text-secondary small">پیش‌دریافت مشتری روی فاکتورهای ارسال‌نشده (نزد من)</div>
+       <div class="h4">{{ m.customer_advance_draft|groupnum }} تومان</div>
+       <div class="small text-secondary">هنوز سود تحقق‌یافته محسوب نمی‌شود</div>
+      </div></div>
+     </div>
+     {% if m.owner_receipts_supplier_share_details %}
+      <details class="mt-3"><summary>ریز دریافتی‌های نزد من که سهم مهر دارند ({{ m.owner_receipts_supplier_share_invoice_count|groupnum }} فاکتور)</summary>
+       <div class="table-responsive mt-2"><table class="table table-sm">
+        <thead><tr><th>شماره فاکتور</th><th>مشتری</th><th>دریافتی نزد من</th><th>سود بالقوه فاکتور</th><th>بخش مرتبط با بهای خرید مهر</th></tr></thead>
+        <tbody>{% for d in m.owner_receipts_supplier_share_details %}
+         <tr><td>{{ d.invoice_id }}</td><td>{{ d.customer }}</td><td>{{ d.received_mine|groupnum }}</td><td>{{ d.invoice_margin|groupnum }}</td><td>{{ d.supplier_share_before_settlement|groupnum }}</td></tr>
+        {% endfor %}</tbody>
+       </table></div>
+      </details>
+     {% endif %}
+     <p class="small text-secondary mt-3 mb-0">بیعانه و دریافتیِ مربوط به بهای خرید نباید به عنوان سود قابل برداشت منظور شود؛ ولی برای جلوگیری از دوباره‌شماری، از سود فروش ثبت‌شده دوباره کسر نمی‌شود. چون تسویه‌های مهر هنوز کامل به هر فاکتور متصل نیستند، مبلغ «سهم مهر از دریافتی‌های نزد من» مانده قطعی پرداخت‌نشده نیست.</p>
+    </div>
+   </section>
+   {% endwith %}
+   {% endif %}
    <h4 class="mt-4 mb-2">فروش هر کسب‌وکار به تفکیک مسیر فروش</h4>
    <div class="small text-secondary mb-3">قیمت‌ها و کارمزدهای هر مسیر از اسناد فروش همان دوره خوانده می‌شوند، نه از موجودی صندوق.</div>
    <div class="row g-3">
