@@ -1,92 +1,137 @@
 {% extends 'core/report_excel_v97.html' %}
 {% load jalali %}
 {% block content %}
-<section class="card mb-4" id="sister-business-separated-report" aria-label="گزارش تفکیک چهار کسب‌وکار">
-  <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-    <div>
-      <h3 class="card-title">گزارش جداگانه چهار کسب‌وکار</h3>
-      <div class="text-secondary small">فروش و سود بازه {{ start }} تا {{ end }}؛ وضعیت صندوق تا امروز</div>
-    </div>
-    <a class="btn btn-outline-light btn-sm" href="{% url 'sister_business_cash' %}">مشاهده صندوق‌ها</a>
+<section class="card mb-4" id="sister-business-separated-report" aria-label="گزارش تفکیکی چهار کسب‌وکار">
+ <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <div>
+   <h3 class="card-title mb-1">گزارش فروش چهار کسب‌وکار ـ دفتر جدید</h3>
+   <div class="small text-secondary">بازه فروش انتخابی: <strong>{{ start }} تا {{ end }}</strong> (تاریخ شمسی)</div>
+   <div class="small text-secondary">این بخش فقط فروش‌های ثبت‌شده در دفتر جدید را گزارش می‌کند؛ گردش و سرمایه دفتر قدیمی پایین صفحه مستقل است.</div>
   </div>
-  <div class="card-body">
-    {% if sister_business_report %}
-      <div class="row g-3">
+  <a class="btn btn-outline-light btn-sm" href="{% url 'sister_business_cash' %}">صندوق‌ها و دریافتی‌ها</a>
+ </div>
+ <div class="card-body">
+  <nav class="d-flex gap-2 flex-wrap mb-3" aria-label="انتخاب دوره گزارش چهار کسب‌وکار">
+   <a href="?period=month" class="btn btn-outline-light btn-sm">این ماه</a>
+   <a href="?period=last_month" class="btn btn-outline-light btn-sm">ماه قبل</a>
+   <a href="?period=today" class="btn btn-outline-light btn-sm">امروز</a>
+   <a href="?period=custom&amp;start=1405/08/01&amp;end={{ end }}" class="btn btn-outline-light btn-sm">از اول آبان تا پایان بازه فعلی</a>
+  </nav>
+  {% if sister_business_report %}
+   <div class="alert alert-info small">
+    <strong>مبنای عددها:</strong> مبلغ فروش به معنای وجه دریافتی نیست. «تعداد ردیف فروش» نیز تعداد سفارش واقعی مشتری نیست؛ دیجی‌کالا هر تنوع فروخته‌شده در یک روز را یک ردیف ثبت می‌کند.
+    سود نمایش‌داده‌شده پس از بهای کالای فروخته‌شده و کارمزد است و تا زمانی که همه هزینه‌ها و دریافتی‌های قدیمی تعیین‌تکلیف نشده‌اند، نباید آن را سود خالص قطعی یا پول قابل برداشت دانست.
+   </div>
+   <div class="table-responsive">
+    <table class="table table-striped align-middle" style="min-width:900px">
+     <thead>
+      <tr><th scope="col">کسب‌وکار</th><th scope="col">فروش ثبت‌شده (تومان)</th><th scope="col">تعداد کالا</th><th scope="col">ردیف‌های فروش (نه سفارش)</th><th scope="col">بهای تمام‌شده (تومان)</th><th scope="col">کارمزد (تومان)</th><th scope="col">هزینه اختصاصی (تومان)</th><th scope="col">سود پس از هزینه‌های مشخص (تومان)</th></tr>
+     </thead>
+     <tbody>
       {% for b in sister_business_report.businesses %}
-        <div class="col-md-6 col-xl-3">
-          <div class="card h-100" style="border:1px solid rgba(160,184,205,.25)">
-            <div class="card-body">
-              <h4 style="margin-bottom:12px">{{ b.label }}</h4>
-              <div class="small text-secondary">فروش در بازه</div>
-              <div class="h3">{{ b.gross|groupnum }} <small>تومان</small></div>
-              <div class="small">تعداد کالا: <strong>{{ b.units|groupnum }}</strong></div>
-              <div class="small">تعداد سفارش: <strong>{{ b.orders|groupnum }}</strong></div>
-              <hr>
-              <div class="small">سود فروش پس از بهای کالا، کارمزد و پست فاکتور:
-                {% if b.sales_profit != None %}<strong>{{ b.sales_profit|groupnum }} تومان</strong>{% else %}<strong>نامشخص؛ بهای کالا ناقص</strong>{% endif %}
-              </div>
-              <div class="small">هزینه‌های جاری اختصاص‌یافته: <strong>{{ b.other_expenses|groupnum }} تومان</strong></div>
-              <div class="small">سود پیش از سهم پست مشترک، پس از سایر هزینه‌های جاری:
-                {% if b.profit_after_expenses != None %}<strong>{{ b.profit_after_expenses|groupnum }} تومان</strong>{% else %}<strong>نامشخص</strong>{% endif %}
-              </div>
-              <hr>
-              <div class="small text-secondary">موجودی صندوق (تا امروز)</div>
-              {% if b.cash_balance != None %}
-                <div class="h4">{{ b.cash_balance|groupnum }} تومان</div>
-              {% else %}
-                <strong>نامشخص؛ مانده اولیه تعیین نشده</strong>
-              {% endif %}
-              <div class="small">ذخیره تعهدات:
-                {% if b.cash_reserve != None %}{{ b.cash_reserve|groupnum }} تومان{% else %}نامشخص{% endif %}
-              </div>
-              <div class="small">قابل برداشت:
-                {% if b.cash_available != None %}<strong>{{ b.cash_available|groupnum }} تومان</strong>{% else %}<strong>نامشخص</strong>{% endif %}
-              </div>
-            </div>
-          </div>
-        </div>
+      <tr>
+       <th scope="row">{{ b.label }}</th>
+       <td>{{ b.gross|groupnum }}</td>
+       <td>{{ b.units|groupnum }}</td>
+       <td>{{ b.sale_row_count|groupnum }}</td>
+       <td>{{ b.cogs_known|groupnum }}{% if b.unknown_cost_lines %}<div class="small text-warning">{{ b.unknown_cost_lines }} ردیف بدون بهای کالا</div>{% endif %}</td>
+       <td>{{ b.fees|groupnum }}</td>
+       <td>{{ b.other_expenses|groupnum }}</td>
+       <td>{% if b.profit_after_expenses != None %}<strong>{{ b.profit_after_expenses|groupnum }}</strong>{% else %}<strong>نامشخص؛ قیمت خرید ناقص</strong>{% endif %}</td>
+      </tr>
       {% endfor %}
+     </tbody>
+    </table>
+   </div>
+   <h4 class="mt-4 mb-2">فروش هر کسب‌وکار به تفکیک مسیر فروش</h4>
+   <div class="small text-secondary mb-3">قیمت‌ها و کارمزدهای هر مسیر از اسناد فروش همان دوره خوانده می‌شوند، نه از موجودی صندوق.</div>
+   <div class="row g-3">
+   {% for b in sister_business_report.businesses %}
+    <div class="col-md-6 col-xl-3">
+     <section class="card h-100" style="border:1px solid rgba(160,184,205,.25)">
+      <div class="card-body">
+       <h5>{{ b.label }}</h5>
+       <div class="table-responsive">
+        <table class="table table-sm align-middle">
+         <thead><tr><th>کانال</th><th>فروش (تومان)</th><th>کالا</th></tr></thead>
+         <tbody>
+         {% for key, ch in b.channels.items %}
+          <tr>
+           <th>
+            {% if key == "digikala" %}دیجی‌کالا
+            {% elif key == "basalam" %}باسلام
+            {% elif key == "site" %}سایت
+            {% elif key == "invoice" %}فاکتور مستقیم
+            {% elif key == "mold" %}فروش قالب
+            {% else %}{{ key }}{% endif %}
+           </th>
+           <td>{{ ch.gross|groupnum }}</td>
+           <td>{{ ch.units|groupnum }}</td>
+          </tr>
+         {% empty %}
+          <tr><td colspan="3">فروش ثبت‌شده‌ای در این بازه نیست.</td></tr>
+         {% endfor %}
+         </tbody>
+        </table>
+       </div>
+       <div class="small text-secondary">مجموع: <strong>{{ b.gross|groupnum }} تومان</strong></div>
+       <div class="small text-secondary mt-2">وضعیت صندوق نقدی (تا امروز):
+        {% if b.cash_balance != None %}<strong>{{ b.cash_balance|groupnum }} تومان</strong>
+        {% else %}<strong>نامشخص؛ مانده افتتاحیه ثبت نشده</strong>{% endif %}
+       </div>
+       <div class="small text-secondary">قابل برداشت:
+        {% if b.cash_available != None %}<strong>{{ b.cash_available|groupnum }} تومان</strong>
+        {% else %}نامشخص{% endif %}
+       </div>
+       <div class="small text-secondary mt-2">موجودی نقدی، سود و طلب از پلتفرم سه رقم متفاوت هستند.</div>
       </div>
-      <div class="card mt-3" style="border:1px solid rgba(160,184,205,.25)">
-        <div class="card-body">
-          <h4>هزینه پست مشترک (تمام کسب‌وکارها)</h4>
-          <div class="h3">{{ sister_business_report.shared_post_toman|groupnum }} <small>تومان</small></div>
-          <p class="small text-secondary">جمع {{ sister_business_report.shared_post_count|groupnum }} پرداخت واقعی پست در همین بازه. این مبلغ یک بار در سود کل کم می‌شود؛ سهم هر کسب‌وکار هنوز تفکیک نشده و سود اختصاصی آن‌ها قبل از سهم پست مشترک است.</p>
-          <div>سود پس از هزینه‌های جاری و پست مشترک:
-          {% if sister_business_report.net_profit_after_shared_post != None %}
-          <strong>{{ sister_business_report.net_profit_after_shared_post|groupnum }} تومان</strong>
-          {% else %}<strong>نامشخص؛ فروش بدون دسته‌بندی یا بهای کالا ناقص است</strong>{% endif %}</div>
-        </div>
-      </div>
-      {% if sister_business_report.unallocated_receipts_count or sister_business_report.unallocated_outgoings_count %}
-        <div class="alert alert-warning mt-3" role="status">
-          <strong>تراکنش‌های تعیین‌تکلیف‌نشده:</strong>
-          {{ sister_business_report.unallocated_receipts_count|groupnum }} دریافت به مبلغ
-          {{ sister_business_report.unallocated_receipts_toman|groupnum }} تومان و
-          {{ sister_business_report.unallocated_outgoings_count|groupnum }} پرداخت به مبلغ
-          {{ sister_business_report.unallocated_outgoings_toman|groupnum }} تومان.
-          این مبالغ تا تعیین کسب‌وکار، به صندوق هیچ‌کدام اضافه نمی‌شوند.
-        </div>
-      {% endif %}
-      {% if sister_business_report.unmapped_sales %}
-        <div class="alert alert-warning mt-2">
-          فروش‌های بدون دسته‌بندی قطعی یا مربوط به پک ترکیبی جدا نگه داشته شده‌اند:
-          {% for row in sister_business_report.unmapped_sales %}
-            {{ row.label }} ({{ row.gross|groupnum }} تومان){% if not forloop.last %}، {% endif %}
-          {% endfor %}
-        </div>
-      {% endif %}
-      <p class="small text-secondary mt-3 mb-0">
-        صندوق با فروش و سود یکسان نیست. مبلغ قابل برداشت فقط پس از ثبت مانده واقعی افتتاحیه
-        و ذخیره بدهی‌ها نمایش داده می‌شود. گزارش قدیمی پایین صفحه مستقل است و با صندوق‌های جدید جمع نمی‌شود.
-      </p>
-    {% else %}
-      <div class="alert alert-warning mb-0">
-        ارتباط با دفتر مستقل فروش برقرار نشد؛ ارقام صندوق و فروش کسب‌وکارها را حدس نمی‌زنیم.
-        <a href="{% url 'sister_business_cash' %}">صندوق‌های جداگانه را باز کن</a>.
-      </div>
-    {% endif %}
-  </div>
+     </section>
+    </div>
+   {% endfor %}
+   </div>
+   <section class="card mt-3" style="border:1px solid rgba(160,184,205,.25)">
+    <div class="card-body">
+     <h4 class="mb-2">هزینه پست مشترک</h4>
+     <div class="h4">{{ sister_business_report.shared_post_toman|groupnum }} تومان</div>
+     <div class="small text-secondary">{{ sister_business_report.shared_post_count|groupnum }} سند واقعی پست مشترک در بازه انتخابی. این هزینه تنها یک‌بار در جمع کل محاسبه می‌شود و تا زمانی که روش تخصیص آن مشخص نباشد، در سود تک‌تک کسب‌وکارها تقسیم نمی‌شود.</div>
+     <hr>
+     <div>جمع سود پس از هزینه‌های مشخص و پست مشترک:
+      {% if sister_business_report.net_profit_after_shared_post != None %}
+       <strong>{{ sister_business_report.net_profit_after_shared_post|groupnum }} تومان</strong>
+      {% else %}<strong>نامشخص؛ بعضی فروش‌ها یا هزینه کالاها نیازمند تطبیق‌اند</strong>{% endif %}
+     </div>
+     <div class="small text-secondary mt-2">این رقم، سود قطعی شرکت پس از تمام تعهدات و هزینه‌های تخصیص‌نیافته نیست.</div>
+    </div>
+   </section>
+   {% if sister_business_report.unallocated_receipts_count or sister_business_report.unallocated_outgoings_count %}
+   <div class="alert alert-warning mt-3" role="status">
+    <strong>گردش‌های قدیمی هنوز تفکیک‌نشده‌اند (تجمیعی تا امروز، نه فقط همین بازه):</strong>
+    {{ sister_business_report.unallocated_receipts_count|groupnum }} دریافت معادل
+    {{ sister_business_report.unallocated_receipts_toman|groupnum }} تومان؛
+    {{ sister_business_report.unallocated_outgoings_count|groupnum }} پرداخت معادل
+    {{ sister_business_report.unallocated_outgoings_toman|groupnum }} تومان.
+    این‌ها بدون سند معتبر به هیچ برند نسبت داده نمی‌شوند و مانده نقدی تفکیکی فعلاً کامل نیست.
+   </div>
+   {% endif %}
+   {% if sister_business_report.unmapped_sales %}
+    <div class="alert alert-warning mt-2">
+     <strong>فروش‌های بدون دسته‌بندی قطعی:</strong>
+     {% for item in sister_business_report.unmapped_sales %}
+      {{ item.label }} ({{ item.gross|groupnum }} تومان){% if not forloop.last %}؛ {% endif %}
+     {% endfor %}
+    </div>
+   {% endif %}
+   <p class="small text-secondary mt-3 mb-0">گزارش قدیمی، سرمایه و موجودی کالاهای پنل خواهر از این کارت‌ها مستقل‌اند؛ برای جلوگیری از دوباره‌شماری آن‌ها را با هم جمع نکن.</p>
+  {% else %}
+   <div class="alert alert-warning mb-0">
+    ارتباط با دفتر جدید فروش برقرار نشد؛ نمایش عدد حدسی ممنوع است.
+    <a href="{% url 'sister_business_cash' %}">صفحه صندوق‌ها را بررسی کن.</a>
+   </div>
+  {% endif %}
+ </div>
+</section>
+<section class="mb-3" aria-label="گزارش قدیمی مستقل"><h3>گزارش و سرمایه دفتر قدیمی (مستقل)</h3>
+ <p class="small text-secondary">محاسبات بخش زیر متعلق به سیستم قدیمی است و هنوز با چهار کسب‌وکار دفتر جدید تطبیق کامل نشده؛ ارقام دو دفتر را مستقیماً جمع نکن.</p>
 </section>
 {{ block.super }}
 <section class="card mt-4" aria-label="سرمایه مستقل پنل خواهر">
