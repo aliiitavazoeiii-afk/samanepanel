@@ -20,6 +20,10 @@ from .sister_capital import current_sister_capital, business_report_for_period
 
 @login_required
 def report(request):
+    # Single canonical report: the cashbox/capital page owns current balances.
+    # Keep legacy historical statements available explicitly for audit.
+    if request.GET.get("legacy") != "1":
+        return redirect("sister_capital_report")
     period, start, end = _period_range(request)
     lines = list(
         SaleLine.objects.filter(day__date__gte=start, day__date__lte=end, quantity__gt=0)
