@@ -1,5 +1,6 @@
 """Business report is read only and keeps sales distinct from bankless cash."""
 import tempfile,unittest
+from unittest.mock import patch
 from pathlib import Path
 from daily_sales_service.engine import init_db
 # Load FastAPI app/router graph first. Importing sister_finance_api directly
@@ -41,5 +42,26 @@ class BusinessComprehensiveReportTests(unittest.TestCase):
   result=business_report_snapshot(self.db,"2026-10-23","2026-11-29")
   self.assertEqual(result["unallocated_receipts_toman"],79501300)
   self.assertTrue(all(row["cash_inflow"]==0 for row in result["businesses"]))
+
+ def test_digikala_rows_not_customer_orders_and_channel_reconciles(self):
+  mock_lines=[
+   {"sale_date":"2026-12-02","sale_id":"dk:1","business":"دیا","category":"شورت زنانه دیا",
+    "kind":"digikala","source":"digikala","packs":2,"units":6,
+    "gross":600000,"fees":90000,"cogs":300000},
+   {"sale_date":"2026-12-02","sale_id":"site:2","business":"دیا","category":"شورت زنانه دیا",
+    "kind":"v4","source":"site","packs":1,"units":2,
+    "gross":200000,"fees":0,"cogs":110000},
+  ]
+  with patch("daily_sales_service.sister_finance_logic.sale_lines",return_value=mock_lines):
+   result=business_sales_report(self.db)
+  dia=next(x for x in result if x["business"]=="دیا")
+  self.assertEqual(dia["gross"],800000)
+  self.assertEqual(dia["units"],8)
+  self.assertEqual(dia["orders"],2)  # legacy count means rows, not orders
+  self.assertEqual(dia["channels"]["digikala"]["sale_rows"],1)
+  self.assertEqual(dia["channels"]["digikala"]["gross"],600000)
+  self.assertEqual(dia["channels"]["site"]["gross"],200000)
+  self.assertEqual(sum(x["gross"] for x in dia["channels"].values()),dia["gross"])
+  self.assertEqual(sum(x["units"] for x in dia["channels"].values()),dia["units"])
 
 if __name__=="__main__":unittest.main()
