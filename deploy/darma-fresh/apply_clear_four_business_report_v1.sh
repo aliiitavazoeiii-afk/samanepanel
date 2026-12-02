@@ -33,7 +33,7 @@ for id in "$SIS" "$WEB";do
     echo STOP_CONTAINER_NOT_RUNNING;exit 1;
   }
 done
-SISTER_FILES=(daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py)
+SISTER_FILES=(daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py daily_sales_service/mehr_document_positions_v1.py)
 WEB_FILES=(templates/core/report_excel_sister_v1.html)
 umask 077
 BACKUP="/opt/dia-darma-fresh/backups/business-report-clarity-$(date +%Y%m%dT%H%M%S)"
