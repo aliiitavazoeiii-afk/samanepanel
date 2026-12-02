@@ -353,7 +353,27 @@ def business_report_snapshot(conn,start,end):
         })
     extra=[x for x in by_label.values() if x["business"] not in set(known_labels.values())]
     missing=unallocated_summary(conn)
+    from .sister_invoices import mehr_balance, mehr_open_items
+    from .mehr_document_positions_v1 import (
+        summarize_mehr_documents, owner_receipts_earmarked_for_mehr
+    )
+    mehr=mehr_balance(conn)
+    docs=summarize_mehr_documents(
+        mehr_open_items(conn),
+        mehr
+    )
+    owner_share=owner_receipts_earmarked_for_mehr(conn)
+    mehr_panel={
+        "net_payable":max(0,-int(mehr["net"])),
+        "net_receivable":max(0,int(mehr["net"])),
+        "invoice_claim_before_other_debts":int(docs["invoice_excess"]),
+        "customer_advance_draft":int(owner_share["draft_customer_advances_at_owner"]),
+        "owner_receipts_supplier_share_before_settlement":int(owner_share["supplier_share_before_settlement"]),
+        "owner_receipts_supplier_share_invoice_count":int(owner_share["invoices_with_supplier_share"]),
+        "owner_receipts_supplier_share_details":owner_share["details"],
+    }
     return {"from_date":start,"to_date":end,"cash_as_of":today(),
+            "mehr_summary":mehr_panel,
             "businesses":results,
             "unmapped_sales":[{"label":x["business"],"gross":x["gross"],
                                "units":x["units"],"orders":x["orders"]}
