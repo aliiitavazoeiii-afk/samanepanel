@@ -64,4 +64,27 @@ class BusinessComprehensiveReportTests(unittest.TestCase):
   self.assertEqual(sum(x["gross"] for x in dia["channels"].values()),dia["gross"])
   self.assertEqual(sum(x["units"] for x in dia["channels"].values()),dia["units"])
 
+ def test_mehr_net_and_owner_share_separate_from_profit(self):
+  from daily_sales_service.mehr_document_positions_v1 import owner_receipts_earmarked_for_mehr
+  conn=self.db
+  # Actual invoice, supplier cost, owner receipt and Mehr credit stay distinct.
+  conn.execute("INSERT INTO sister_invoice_customers(id,name,created_at) VALUES(101,'Test customer','2026-12-01')")
+  conn.execute("""INSERT INTO sister_invoices(id,customer_id,invoice_date,origin,status,created_at)
+       VALUES(101,101,'2026-12-01','factory','dispatched','2026-12-01')""")
+  conn.execute("""INSERT INTO sister_invoice_lines(invoice_id,size,qty,purchase_unit,sale_unit)
+       VALUES(101,'بزرگ',1,110000000,150000000)""")
+  conn.execute("""INSERT INTO sister_invoice_receipts(invoice_id,amount,destination,paid_on,request_key,created_at)
+       VALUES(101,70000000,'mine','2026-12-01','test-owner-mehr','2026-12-01')""")
+  item=owner_receipts_earmarked_for_mehr(conn)
+  self.assertEqual(item["supplier_share_before_settlement"],30000000)
+  self.assertEqual(item["invoices_with_supplier_share"],1)
+  conn.execute("""INSERT INTO sister_mehr_ledger(occurred_on,debt_delta,credit_delta,kind,reference,created_at)
+       VALUES('2026-12-01',110000000,0,'factory_invoice','unit-test-purchase','2026-12-01')""")
+  info=business_report_snapshot(conn,"2026-12-01","2026-12-02")
+  self.assertEqual(info["mehr_summary"]["net_payable"],110000000)
+  self.assertEqual(info["mehr_summary"]["owner_receipts_supplier_share_before_settlement"],30000000)
+  mold=next(x for x in info["businesses"] if x["code"]=="mold")
+  self.assertEqual(mold["sales_profit"],40000000)
+  self.assertEqual(mold["profit_after_expenses"],40000000)
+
 if __name__=="__main__":unittest.main()
