@@ -73,10 +73,44 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
     try:stat=financial_capital(conn,as_of or None)
     except ValueError as exc:
         return page_with_style("تاریخ نامعتبر",f'<div class="m2-msg">{e(exc)}</div>')
-    body='<h1>گزارش جامع سرمایه</h1>'
-    from .sister_business_cash_ui_v1 import _summaries
-    cashbox_section=_summaries(conn)
-    body+='<p class="m2-hint">خلاصه دارایی‌های ثبت‌شده، طلب پلتفرم‌ها، مانده حساب‌ها و ارزش کالای آماده. هیچ بدهی تأمین‌کننده‌ای از پنل‌های دیگر وارد نمی‌شود.</p>'
+    from .consolidated_cash_report_v1 import dashboard_snapshot
+    view=dashboard_snapshot(conn)
+    body='<h1>صندوق و سرمایه کسب‌وکارها</h1>'
+    body+='<p class="m2-hint">نمای یکپارچه چهار کسب‌وکار؛ اعداد صندوق تا امروز، فروش و سود از ابتدای ثبت در همین پنل. بازه‌های تکراری ماهانه اینجا نمایش داده نمی‌شوند.</p>'
+    body+='<section class="m2-card m2-finance-section" id="unified-cashbox"><h2>صندوق‌های چهار کسب‌وکار</h2>'
+    body+='<p class="m2-hint">خالص گردش ثبت‌شده = واریزی ثبت‌شده منهای خروجی ثبت‌شده. این عدد به‌تنهایی موجودی واقعی یا سود نیست. تا مانده افتتاحیه و ذخیره تعهدات تعیین نشود، مبلغ قابل برداشت قطعی نمایش نمی‌دهیم.</p>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>دریافتی ثبت‌شده</th><th>پرداختی ثبت‌شده</th><th>خالص گردش ثبت‌شده</th><th>موجودی صندوق</th><th>قابل برداشت</th><th>سود فروش پس از هزینه‌های ثبت‌شده</th></tr></thead><tbody>'
+    for row in view["boxes"]:
+        opening=fmt(row["cash_toman"]) if row["cash_toman"] is not None else "نامشخص؛ مانده افتتاحیه ثبت نشده"
+        available=fmt(row["available_toman"]) if row["available_toman"] is not None else "نامشخص؛ نیازمند مانده و ذخیره"
+        profit=fmt(row["profit_after_known_expenses"]) if row["profit_after_known_expenses"] is not None else "نامشخص؛ بهای کالا ناقص"
+        body+=('<tr><th>'+e(row["label"])+'</th><td>'+fmt(row["inflow"])+'</td><td>'+fmt(row["outflow"])+'</td>'
+               +'<td><strong>'+fmt(row["net_recorded_cash_flow"])+'</strong></td>'
+               +'<td>'+opening+'</td><td><strong>'+available+'</strong></td>'
+               +'<td>'+profit+'</td></tr>')
+    body+='</tbody></table></div>'
+    body+='<p class="m2-hint">سود حاصل فروش منهای بهای کالا و کارمزد و هزینه‌های عملیاتی تخصیص‌یافته است؛ لزوماً نقدشده نیست. «قابل برداشت» فقط از صندوق دارای مانده افتتاحیه و ذخیره تعهدات محاسبه می‌شود.</p>'
+    body+='<p><a class="m2-btn" href="'+ROOT+'/finance/business-cash">تعیین مانده افتتاحیه و ذخیره هر صندوق</a></p></section>'
+    m=view["mehr"]
+    body+='<section class="m2-card m2-finance-section"><h3>حساب مهر و تعهدات نقدی</h3>'
+    body+='<div class="m2-finance-cards">'
+    for label,val,desc in [
+       ("بدهی خالص من به مهر",m["net_payable"],"بعد از تهاتر؛ از پول صندوق دوباره کسر نشده"),
+       ("طلب خالص من از مهر",m["net_receivable"],"پس از کسر همه بدهی‌های دفتر مهر"),
+       ("طلب من از مهر بابت فاکتورها",m["invoice_excess_before_net"],"سندی؛ قبل از تهاتر سایر بدهی‌ها؛ دوباره جمع نکن"),
+       ("سهم بهای خرید مهر از پول مشتری نزد من",m["owner_receipts_earmarked_before_settlement"],"قبل از تسویه‌های بعدی؛ مانده نقدی تعهد قطعی نیست"),
+       ("پیش‌دریافت نزد من برای سفارش ارسال‌نشده",m["customer_advances_draft_at_owner"],"هنوز سود قطعی محسوب نمی‌شود"),
+    ]:
+        body+=('<div class="m2-card m2-finance-tile"><small>'+e(label)+'</small>'
+             +'<strong class="m2-finance-value">'+fmt(val)+'</strong>'
+             +'<span class="m2-unit">تومان · '+e(desc)+'</span></div>')
+    body+='</div><p class="m2-hint">مبالغ سهم مهر، طلب فاکتوری و بدهی خالص همپوشانی دارند و نباید از هم کم یا به هم اضافه شوند. تسویه‌های قدیمی هنوز برای همه فاکتورها تطبیق داده نشده‌اند.</p></section>'
+    missing=view["unallocated_cash"]
+    if missing["receipts_count"] or missing["outgoings_count"]:
+        body+='<div class="m2-msg">دریافت‌های تخصیص‌نیافته: '+fmt(missing["receipts_toman"])+' تومان ('+fmt(missing["receipts_count"])+' سند)؛ پرداخت‌های تخصیص‌نیافته: '+fmt(missing["outgoings_toman"])+' تومان ('+fmt(missing["outgoings_count"])+' سند). تا انتساب مستند، در هیچ صندوقی حساب نمی‌شوند.</div>'
+    body+='<p class="m2-hint">هزینه پست مشترک ثبت‌شده برای همه کسب‌وکارها: '+fmt(view["shared_post"])+' تومان؛ تنها یک بار در محاسبه سود کل لحاظ می‌شود، نه در صندوق یک برند.</p>'
+    body+='<details class="m2-card m2-finance-section"><summary style="cursor:pointer;font-weight:800">جزئیات سرمایه، موجودی کالا، مطالبات و حساب‌ها</summary><div style="margin-top:16px">'
+    body+='<p class="m2-hint">جزئیات حسابداری در ادامه فقط برای بررسی است؛ صندوق‌های بالا را به سرمایه و مطالبات دوباره اضافه نکن.</p>'
     if stat["supplier_purchase_accounting_pending"]:
         body+='<div class="m2-msg">بدهی خریدهای ثبت‌شده تأمین‌کنندگان در جمع اقلام شناخته‌شده لحاظ می‌شود، اما مانده افتتاحیه و اختلاف بهای ارزش‌گذاری موجودی هنوز تطبیق نشده است؛ سرمایه کل قطعی نیست.</div>'
     if stat["invoice_accounting_pending"]:
@@ -102,8 +136,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
       ("سایر دارایی‌ها",stat["other_assets"],"تومان · مانده ثبت‌شده"),
       ("بدهی‌ها",stat["liabilities"],"تومان · صرفاً بدهی‌های همین پنل"),
     ]
-    body+=cashbox_section
-    body+='<p class="m2-hint">صندوق‌های تفکیک‌شده، دفتر داخلی تخصیص وجه هستند و برای جلوگیری از دوباره‌شماری به جمع سرمایه کل افزوده نمی‌شوند.</p>'
+    body+='<p class="m2-hint">صندوق‌های تفکیک‌شده بالای صفحه دفتر داخلی تخصیص وجه هستند؛ برای جلوگیری از دوباره‌شماری به جمع سرمایه اضافه نمی‌شوند.</p>'
     body+='<p class="m2-hint">ریز حساب مهر (فقط جهت اطلاع): بدهی خرید ثبت‌شده '+fmt(stat["mehr_gross_purchase_debt"])+' تومان، وجوه مشتری نزد مهر '+fmt(stat["mehr_customer_funds_held"])+' تومان. در جمع سرمایه فقط مانده خالص مهر یک بار حساب می‌شود.</p>'
     body+='<div class="m2-finance-cards">'
     for title,value,subtitle in cards:
@@ -155,7 +188,8 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
     if stat["as_of"]!=today():
         body+='<p class="m2-msg">تاریخ گذشته فقط نرخ بهای تمام‌شده موجودی فعلی را تغییر می‌دهد؛ گردش موجودی و حساب در آن تاریخ بازسازی نشده است.</p>'
     body+='</details>'
-    return page_with_style("گزارش جامع سرمایه",body)
+    body+='</div></details>'
+    return page_with_style("صندوق و سرمایه کسب‌وکارها",body)
 
 @router.post(ROOT+"/capital-report/component/save")
 def save_capital_component(kind:str=Form(...),amount:str=Form(...),conn=Depends(conn_dep)):
