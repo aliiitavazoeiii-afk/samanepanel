@@ -26,6 +26,8 @@ COLORS={"DI-W-04":"مشکی","DI-W-02":"سرمه‌ای","DI-W-03":"سفید","D
 COL="seller_stock"
 DB=os.environ.get("SALES_DB_PATH","/data/sales.sqlite3")
 EXPECTED_NET_DELTA=-331
+# Lock production adjustment to the exact preview explicitly reviewed by user.
+EXPECTED_SOURCE_DIGEST="757ce9b554c039e1b1463ef8dcb9a9c54b61c92cb9041917591216cf4a94d7e2"
 
 def connect(readonly=False):
     path=("file:"+DB+"?mode=ro") if readonly else DB
@@ -266,6 +268,8 @@ def main():
     try: rows,totals,digest=assess(db)
     finally:db.close()
     display(rows,totals,digest)
+    if digest!=EXPECTED_SOURCE_DIGEST:
+        raise RuntimeError("STOP_REVIEWED_PREVIEW_CHANGED: DIA sales or stock has changed since the approved 6 Azar preview; do not apply.")
     if args.apply:apply(rows,totals,digest)
     else:print("DRY_RUN_ONLY_NO_DATABASE_CHANGE_OK")
 
