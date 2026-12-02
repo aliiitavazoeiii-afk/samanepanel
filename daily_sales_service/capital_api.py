@@ -124,7 +124,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
       (total_title,card_total,"تومان · دارایی‌ها منهای بدهی‌ها"),
       ("کالای آماده",stat["total_value"] if stat["total_value"] is not None else stat["known_value"],
        "تومان · "+fmt(stat["units"])+" عدد کالا"+(" · ارزش ناقص" if stat["unknown_units"] else "")),
-      ("حساب‌ها و صندوق",stat["cash_balance"],"تومان · مانده واقعی حساب‌های ثبت‌شده"),
+      ("حساب‌های بانکی دفتر قدیمی",stat["cash_balance"],"تومان · مستقل از صندوق‌های تفکیکی؛ جمع مجدد ممنوع"),
       ("طلب از پلتفرم‌ها",stat["total_receivable"],"تومان · پس از کارمزد و دریافتی‌ها"),
       ("طلب از مشتریان فاکتورها",stat["customer_receivable"],"تومان · مانده فاکتورهای ارسال‌شده"),
       ("طلب خالص از مه هر",stat["mehr_receivable"],"تومان · فقط مازاد وجوه نزد مهر نسبت به بدهی"),
