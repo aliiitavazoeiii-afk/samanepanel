@@ -77,7 +77,13 @@ def summarize_invoice_report(conn):
             v["status"], bool(v["is_void"]))
         item = {
             "id": int(v["id"]), "name": v["name"], "sale": sale,
-            "remaining": max(0, sale - paid),
+            "cost": int(v["cost"]),
+            "profit": (sale - int(v["cost"]))
+                      if v["status"] == "dispatched" and not v["is_void"]
+                      else None,
+            "mine": mine, "mehr": mehr, "paid": paid,
+            "remaining": None if v["is_void"] else max(0, sale - paid),
+            "origin": v["origin"], "status": v["status"],
             "claim": p["claim"], "debt": p["debt"],
             "surplus": p["surplus"], "is_void": bool(v["is_void"]),
             "draft": v["status"] != "dispatched",
