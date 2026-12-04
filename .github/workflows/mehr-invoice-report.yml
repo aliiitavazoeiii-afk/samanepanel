@@ -1,0 +1,26 @@
+name: Mehr invoice report (read-only) regression
+on:
+  push:
+    branches: [dia-darma-fresh]
+    paths:
+      - 'daily_sales_service/sister_mehr_invoice_report_v1.py'
+      - 'daily_sales_service/sister_invoice_api.py'
+      - 'tests/test_sister_mehr_compact_report.py'
+      - '.github/workflows/mehr-invoice-report.yml'
+  workflow_dispatch:
+jobs:
+  report-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - name: Syntax check
+        run: python -m compileall -q daily_sales_service/sister_mehr_invoice_report_v1.py daily_sales_service/sister_invoice_api.py tests/test_sister_mehr_compact_report.py
+      - name: Verify report and UI with isolated test database
+        run: python -m unittest discover -s tests -p 'test_sister_mehr_compact_report.py' -v
