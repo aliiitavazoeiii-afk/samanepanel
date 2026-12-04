@@ -99,7 +99,7 @@ def suppliers(conn):
 def _supplier_id(conn,name):
     name=_clean(name,120)
     if len(name)<2:raise ImportErrorDetail("نام تأمین‌کننده را وارد کن.")
-    if "".join(name.split()).replace("ي","ی").replace("ك","ک")=="مهر":
+    if "".join(name.split()).replace("ي","ی").replace("ك","ک") in ("مهر","مهمهر","مههر"):
         name=MEHR
     conn.execute("""INSERT INTO sister_purchase_suppliers(name,created_at)
       VALUES (?,?) ON CONFLICT(name) DO NOTHING""",(name,now()))
