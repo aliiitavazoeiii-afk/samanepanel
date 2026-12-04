@@ -44,7 +44,7 @@ def summarize_invoice_report(conn):
     ledger reconciliation difference; never assign them to a guessed invoice.
     """
     rows = conn.execute("""
-        SELECT i.id,i.status,i.origin,i.is_void,c.name,
+        SELECT i.id,i.invoice_date,i.status,i.origin,i.is_void,c.name,
           COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l
                     WHERE l.invoice_id=i.id),0)
                     +i.shipping_charge_toman AS sale,
@@ -76,7 +76,7 @@ def summarize_invoice_report(conn):
             sale, v["cost"], mine, mehr, v["assigned"], v["origin"],
             v["status"], bool(v["is_void"]))
         item = {
-            "id": int(v["id"]), "name": v["name"], "sale": sale,
+            "id": int(v["id"]), "name": v["name"], "date": v["invoice_date"], "sale": sale,
             "cost": int(v["cost"]),
             "profit": (sale - int(v["cost"]))
                       if v["status"] == "dispatched" and not v["is_void"]
