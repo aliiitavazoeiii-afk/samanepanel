@@ -44,7 +44,7 @@ def purchase_home(supplier_id:str="",receipt_id:str="",conn=Depends(conn_dep)):
     body+='<p class="m2-msg">مانده این قسمت از خریدهای جدید محاسبه می‌شود؛ بدهی‌های قدیمی تأمین‌کنندگان هنوز وارد نشده‌اند. خرید یا افزایش موجودی قدیمی را دوباره ثبت نکن.</p>'
     body+='<section class="m2-card"><h3>ثبت خرید جدید</h3><form id="purchase-entry-form" method="post" action="'+ROOT+'/purchases/add"><input type="hidden" name="request_key" value="'+_token()+'">'
     body+='<div class="m2-fields"><div><label>تأمین‌کننده</label><input list="sister-suppliers" name="supplier" maxlength="120" required placeholder="مثلاً دیا یا دارما"></div>'
-    body+='<datalist id="sister-suppliers"><option value="مه هر"></option>'+''.join('<option value="'+e(s["name"])+'"></option>' for s in suppliers(conn))+'</datalist>'
+    body+='<datalist id="sister-suppliers"><option value="مه هر" label="مه مهر"></option>'+''.join('<option value="'+e(s["name"])+'"></option>' for s in suppliers(conn))+'</datalist>'
     body+='<div><label>تاریخ خرید</label><input type="date" name="purchase_date" value="'+today()+'" required></div>'
     body+='<div><label>موجودی کجا اضافه شود؟</label><select name="warehouse"><option value="home">خانه</option><option value="khorshid">خورشید</option></select></div>'
     body+='<div><label>شماره فاکتور تأمین‌کننده (اختیاری)</label><input name="supplier_invoice" maxlength="100"></div></div>'
@@ -54,7 +54,7 @@ def purchase_home(supplier_id:str="",receipt_id:str="",conn=Depends(conn_dep)):
     if receipt_id:
         try:p,lines=purchase_detail(conn,int(receipt_id))
         except (ValueError,TypeError,ImportErrorDetail) as exc:return _error(exc)
-        body+='<section class="m2-card"><h3>رسید خرید #'+str(p["id"])+' از '+e(p["supplier_name"])+'</h3>'
+        body+='<section class="m2-card"><h3>رسید خرید #'+str(p["id"])+' از '+e("مه مهر" if p["supplier_name"]=="مه هر" else p["supplier_name"])+'</h3>'
         body+='<p>تاریخ: '+jal_label(p["purchase_date"])+' — مقصد: '+("خانه" if p["warehouse"]=="home" else "خورشید")+' — قبل تخفیف: '+fmt(p["subtotal_toman"] or p["total_toman"])+' تومان — تخفیف: '+e(p["discount_percent"])+'٪ — جمع نهایی: '+fmt(p["total_toman"])+' تومان</p>'
         body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کالا</th><th>تعداد</th><th>بهای هر عدد</th><th>جمع</th></tr></thead><tbody>'
         for l in lines:
