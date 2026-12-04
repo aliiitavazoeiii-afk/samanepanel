@@ -30,16 +30,31 @@ def sku_options(conn,size):
       for r in rows)
 
 def page_invoices(conn,query=""):
-    rows=invoices(conn,query)
-    body='<h1>فاکتور مشتریان</h1><p class="m2-hint">فاکتور ابتدا پیش‌نویس است؛ فقط هنگام تأیید ارسال، موجودی و حساب مه هر تغییر می‌کند.</p>'
-    body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices/new">+ فاکتور جدید</a><a href="'+ROOT+'/invoices/mehr">حساب مه هر</a><a href="'+ROOT+'/purchases">خرید کالا</a></div>'
-    body+='<form method="get" action="'+ROOT+'/invoices" class="m2-filters"><label>جست‌وجوی مشتری با نام</label><input name="q" value="'+e(query)+'" placeholder="نام مشتری"><button class="m2-btn">جست‌وجو</button></form>'
-
-    body+='<section class="m2-card"><h3>فاکتورهای ثبت‌شده</h3><div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>شماره</th><th>مشتری</th><th>تاریخ</th><th>مبدأ</th><th>وضعیت فاکتور</th><th>جمع فاکتور</th><th>دریافتی</th><th>مانده</th><th>وضعیت تسویه</th></tr></thead><tbody>'
-    for r in rows:
-        body+='<tr><td><div class="m2-invoice-actions"><a href="/invoices/'+str(r["id"])+'/">مشاهده فاکتور #'+str(r["id"])+'</a>'
-        body+='</div></td><td>'+e(r["name"])+'</td><td>'+jal_label(r["invoice_date"])+'</td><td>'+("خانه" if r["origin"]=="home" else "کارخانه")+'</td><td>'+("ابطال‌شده" if r["is_void"] else ("ارسال‌شده" if r["status"]=="dispatched" else "پیش‌نویس"))+'</td><td>'+fmt(r["gross"])+'</td><td>'+fmt(r["paid"])+'</td><td>'+fmt(r["gross"]-r["paid"])+'</td><td>'+("ابطال‌شده" if r["is_void"] else ("تسویه‌شده" if r["paid"]>=r["gross"] else "باز / تسویه‌نشده"))+'</td></tr>'
+    from .sister_mehr_invoice_report_v1 import summarize_invoice_report
+    report=summarize_invoice_report(conn)
+    q=str(query or "").strip().casefold()
+    rows=[r for r in report["invoices"] if q in r["name"].casefold()][:200]
+    body='<h1>فاکتور مشتریان</h1><p class="m2-hint">مبالغ به تومان؛ دریافت و مانده مشتری از حساب تو با مه مهر جدا هستند.</p>'
+    body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices/new">+ فاکتور جدید</a><a href="'+ROOT+'/invoices/mehr">حساب مه مهر</a><a href="'+ROOT+'/purchases">خرید کالا</a></div>'
+    body+='<form method="get" action="'+ROOT+'/invoices" class="m2-filters"><label>جست‌وجوی مشتری</label><input name="q" value="'+e(query)+'" placeholder="نام مشتری"><button class="m2-btn">جست‌وجو</button></form>'
+    body+='<section class="m2-card"><h3>فاکتورهای ثبت‌شده</h3>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr>'
+    for heading in ("فاکتور","تاریخ","مبدأ / وضعیت","مبلغ فروش","سود","واریزی به من","واریزی به مه مهر","مانده مشتری","طلب من از مه مهر","بدهی من به مه مهر","مازاد نزد من"):
+        body+='<th>'+heading+'</th>'
+    body+='</tr></thead><tbody>'
+    for inv in rows:
+        state="ابطال‌شده" if inv["is_void"] else ("ارسال‌شده" if not inv["draft"] else "پیش‌نویس")
+        remaining=inv["remaining"]
+        body+='<tr><td><a href="'+ROOT+'/invoices/'+str(inv["id"])+'">#'+str(inv["id"])+' / '+e(inv["name"])+'</a></td>'
+        body+='<td>'+jal_label(inv["date"])+'</td>'
+        body+='<td>'+("خانه" if inv["origin"]=="home" else "کارخانه")+' / '+state+'</td>'
+        body+='<td>'+fmt(inv["sale"])+'</td><td>'+("—" if inv["profit"] is None else fmt(inv["profit"]))+'</td>'
+        body+='<td>'+fmt(inv["mine"])+'</td><td>'+fmt(inv["mehr"])+'</td>'
+        body+='<td>'+("—" if remaining is None else '<strong style="color:'+("#22a060" if remaining==0 else "#f0a15a")+'">'+fmt(remaining)+'</strong>')+'</td>'
+        body+='<td>'+fmt(inv["claim"])+'</td><td>'+fmt(inv["debt"])+'</td><td>'+fmt(inv["surplus"])+'</td></tr>'
+    if not rows:body+='<tr><td colspan="11">فاکتوری پیدا نشد.</td></tr>'
     body+='</tbody></table></div></section>'
+    body+='<p class="m2-hint">برای جزئیات، تاریخچه پرداخت‌ها و ویرایش دریافت روی نام فاکتور کلیک کن.</p>'
     return page_with_style("فاکتور مشتریان",body)
 
 @router.get(ROOT+"/invoices")
@@ -60,11 +75,11 @@ def origin_correction_form(conn=Depends(conn_dep)):
         WHERE i.origin='home' AND i.is_void=0
         GROUP BY i.id ORDER BY i.id DESC LIMIT 100"""))
     body='<h1>اصلاح مبدأ فاکتور از خانه به کارخانه</h1>'
-    body+='<p class="m2-hint">فقط فاکتورهایی را انتخاب کن که واقعاً از کارخانه برای مشتری ارسال شدند. پیش‌نمایش: مقدار کسرشده از موجودی خانه به همان انبار برمی‌گردد و بهای خرید کالا فقط یک بار به بدهی مهر افزوده می‌شود. مبلغ فروش، دریافت‌های مشتری و سود تغییر نمی‌کنند.</p>'
+    body+='<p class="m2-hint">فقط فاکتورهایی را انتخاب کن که واقعاً از کارخانه برای مشتری ارسال شدند. پیش‌نمایش: مقدار کسرشده از موجودی خانه به همان انبار برمی‌گردد و بهای خرید کالا فقط یک بار به بدهی مه مهر افزوده می‌شود. مبلغ فروش، دریافت‌های مشتری و سود تغییر نمی‌کنند.</p>'
     if rows:
         body+='<form method="post" action="'+ROOT+'/invoices/origins/convert">'
         body+='<input type="hidden" name="request_key" value="'+token()+'">'
-        body+='<section class="m2-card"><div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>اصلاح</th><th>فاکتور</th><th>مشتری</th><th>تاریخ</th><th>وضعیت</th><th>جمع فروش</th><th>بهای خریدی که به مهر اضافه می‌شود</th><th>دریافت ثبت‌شده</th></tr></thead><tbody>'
+        body+='<section class="m2-card"><div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>اصلاح</th><th>فاکتور</th><th>مشتری</th><th>تاریخ</th><th>وضعیت</th><th>جمع فروش</th><th>بهای خریدی که به مه مهر اضافه می‌شود</th><th>دریافت ثبت‌شده</th></tr></thead><tbody>'
         for r in rows:
             body+='<tr><td><input type="checkbox" name="invoice_ids" value="'+str(r["id"])+'"></td>'
             body+='<td><a href="/invoices/'+str(r["id"])+'/">#'+str(r["id"])+'</a></td>'
@@ -75,7 +90,7 @@ def origin_correction_form(conn=Depends(conn_dep)):
             body+='<input type="hidden" name="version_'+str(r["id"])+'" value="'+str(r["version"])+'">'
         body+='</tbody></table></div>'
         body+='<p class="m2-hint">اصلاح انتخاب‌شده‌ها یک‌جا و تراکنشی انجام می‌شود. اگر حتی یک سند موجودی یا نسخه فاکتور تطبیق نداشته باشد، هیچ تغییری ثبت نخواهد شد.</p>'
-        body+='<button class="m2-btn" onclick="return confirm(\'آیا تأیید می‌کنی که فقط فاکتورهای انتخاب‌شده از کارخانه بوده‌اند؟ این کار موجودی خانه و بدهی مهر را اصلاح می‌کند.\')">تأیید اصلاح مبدأ فاکتورهای انتخاب‌شده</button></section></form>'
+        body+='<button class="m2-btn" onclick="return confirm(\'آیا تأیید می‌کنی که فقط فاکتورهای انتخاب‌شده از کارخانه بوده‌اند؟ این کار موجودی خانه و بدهی مه مهر را اصلاح می‌کند.\')">تأیید اصلاح مبدأ فاکتورهای انتخاب‌شده</button></section></form>'
     else:
         body+='<section class="m2-card"><p>فاکتور فعالی با مبدأ «خانه» پیدا نشد.</p></section>'
     body+='<p><a class="m2-btn" href="/invoices/">بازگشت به فاکتورها</a></p>'
@@ -94,8 +109,8 @@ def invoice_origin_confirm(invoice_id:int,conn=Depends(conn_dep)):
     body+='<div class="m2-msg">فقط اگر این سفارش واقعاً مستقیماً از کارخانه ارسال شده تأیید کن. این عملیات مبلغ فروش و دریافت‌های مشتری را تغییر نمی‌دهد.</div>'
     body+='<section class="m2-card"><h3>'+e(inv["name"])+'</h3>'
     body+='<p>مبدأ ثبت‌شده: خانه ← مبدأ صحیح: کارخانه</p>'
-    body+='<p>بهای خرید قابل انتقال به بدهی مهر: <strong>'+fmt(cost if inv["status"]=="dispatched" else 0)+'</strong> تومان</p>'
-    body+='<p class="m2-hint">اگر ارسال‌شده باشد، کسر موجودی خانه فقط پس از تطبیق رویدادهای قبلی برگردانده می‌شود. هیچ دریافت جدیدی ایجاد نمی‌شود. مانده مهر پس از این اصلاح ممکن است تغییر کند.</p>'
+    body+='<p>بهای خرید قابل انتقال به بدهی مه مهر: <strong>'+fmt(cost if inv["status"]=="dispatched" else 0)+'</strong> تومان</p>'
+    body+='<p class="m2-hint">اگر ارسال‌شده باشد، کسر موجودی خانه فقط پس از تطبیق رویدادهای قبلی برگردانده می‌شود. هیچ دریافت جدیدی ایجاد نمی‌شود. مانده مه مهر پس از این اصلاح ممکن است تغییر کند.</p>'
     body+='<form method="post" action="'+ROOT+'/invoices/origins/convert">'
     body+='<input type="hidden" name="invoice_ids" value="'+str(invoice_id)+'">'
     body+='<input type="hidden" name="version_'+str(invoice_id)+'" value="'+str(inv["version"])+'">'
@@ -113,13 +128,13 @@ def origin_home_form(invoice_id:int,conn=Depends(conn_dep)):
         return form_error(ImportErrorDetail("فقط فاکتور فعال با مبدأ کارخانه قابل اصلاح به خانه است."),"invoices/"+str(invoice_id))
     if conn.execute("""SELECT 1 FROM sister_mehr_settlement_links
                       WHERE target_type='invoice' AND target_id=?""",(invoice_id,)).fetchone():
-        return form_error(ImportErrorDetail("فاکتور تسویه اختصاصی مهر دارد؛ اول باید تسویه آن تطبیق شود."),"invoices/"+str(invoice_id))
+        return form_error(ImportErrorDetail("فاکتور تسویه اختصاصی مه مهر دارد؛ اول باید تسویه آن تطبیق شود."),"invoices/"+str(invoice_id))
     cost=sum(int(x["qty"])*int(x["purchase_unit"]) for x in lines)
     mehr_paid=sum(int(x["amount"]) for x in receipts if x["destination"] in ("mehr","check_mehr"))
     body='<h1>اصلاح مبدأ فاکتور #'+str(invoice_id)+' از کارخانه به خانه</h1>'
-    body+='<div class="m2-msg">پیش‌نمایش: فروش و دریافتی مشتری ثابت می‌ماند؛ بهای خرید کارخانه '+fmt(cost)+' تومان از بدهی مهر برگشت داده می‌شود و اگر فاکتور ارسال‌شده باشد، کالا دقیقاً از موجودی خانه کسر می‌شود.</div>'
+    body+='<div class="m2-msg">پیش‌نمایش: فروش و دریافتی مشتری ثابت می‌ماند؛ بهای خرید کارخانه '+fmt(cost)+' تومان از بدهی مه مهر برگشت داده می‌شود و اگر فاکتور ارسال‌شده باشد، کالا دقیقاً از موجودی خانه کسر می‌شود.</div>'
     if mehr_paid:
-        body+='<p class="m2-hint">وجه واقعی مشتری نزد مهر: '+fmt(mehr_paid)+' تومان. این وجه با تغییر مبدأ پاک نمی‌شود و طلب تو از مهر باقی می‌ماند.</p>'
+        body+='<p class="m2-hint">وجه واقعی مشتری نزد مه مهر: '+fmt(mehr_paid)+' تومان. این وجه با تغییر مبدأ پاک نمی‌شود و طلب تو از مه مهر باقی می‌ماند.</p>'
     body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/origin-home">'
     body+='<input type="hidden" name="request_key" value="'+token()+'"><input type="hidden" name="version" value="'+str(inv["version"])+'">'
     body+='<section class="m2-card"><h3>انتخاب کالای واقعی انبار خانه</h3><div class="m2-fields">'
@@ -175,10 +190,10 @@ def new_invoice(conn=Depends(conn_dep)):
     body+='<datalist id="sister-customer-list">'+''.join('<option value="'+e(x[0])+'"></option>' for x in conn.execute("SELECT name FROM sister_invoice_customers ORDER BY name"))+'</datalist>'
     body+='<div><label>شماره تماس</label><input name="phone" maxlength="40"></div>'
     body+='<div><label>تاریخ فاکتور</label><input type="date" name="invoice_date" value="'+today()+'" required></div>'
-    body+='<div><label>محل کسر کالا / ارسال (فقط یک‌بار)</label><select name="origin" id="invoice-origin"><option value="factory" selected>کارخانه (خرید مستقیم از مه هر، بدون کسر از خانه)</option><option value="home">خانه (کسر از موجودی خانه)</option></select></div>'
+    body+='<div><label>محل کسر کالا / ارسال (فقط یک‌بار)</label><select name="origin" id="invoice-origin"><option value="factory" selected>کارخانه (خرید مستقیم از مه مهر، بدون کسر از خانه)</option><option value="home">خانه (کسر از موجودی خانه)</option></select></div>'
     body+='</div></section>'
     body+='<section class="m2-card"><h3>اقلام فاکتور</h3>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>سایز</th><th>تعداد</th><th>قیمت خرید هر عدد از مه هر</th><th>قیمت فروش هر عدد</th><th>جمع ردیف</th></tr></thead><tbody>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>سایز</th><th>تعداد</th><th>قیمت خرید هر عدد از مه مهر</th><th>قیمت فروش هر عدد</th><th>جمع ردیف</th></tr></thead><tbody>'
     for size,key in (("کوچک","small"),("متوسط","medium"),("بزرگ","large")):
         body+='<tr><th>'+size+'</th><td><input type="number" min="0" max="100000" name="qty_'+key+'" value="0" required data-invoice-qty></td>'
         body+='<td><input type="number" min="0" name="purchase_'+key+'" placeholder="تومان"></td>'
@@ -204,11 +219,11 @@ def new_invoice(conn=Depends(conn_dep)):
     body+='<div class="m2-card"><small>دریافت اولیه</small><strong id="invoice-paid-total">۰</strong><span class="m2-unit">تومان</span></div>'
     body+='<div class="m2-card"><small>مانده مشتری</small><strong id="invoice-remaining">۰</strong><span class="m2-unit">تومان</span></div></div>'
     body+='<div class="m2-fields"><div><label>مبلغ دریافتی هنگام ثبت (تومان؛ اختیاری)</label><input type="number" min="0" value="0" name="initial_amount" id="invoice-initial-amount"></div>'
-    body+='<div><label>دریافت‌شده توسط</label><select name="destination" id="invoice-destination"><option value="mine">به من</option><option value="mehr">به مهر</option><option value="check_mehr">چک به مهر</option></select></div>'
+    body+='<div><label>دریافت‌شده توسط</label><select name="destination" id="invoice-destination"><option value="mine">به من</option><option value="mehr">به مه مهر</option><option value="check_mehr">چک به مه مهر</option></select></div>'
     body+='<div><label>تاریخ پرداخت</label><input type="date" name="paid_on" value="'+today()+'"></div>'
     body+='<div id="invoice-check-date-wrap" style="display:none"><label>تاریخ چک</label><input type="date" name="check_date"></div>'
     body+='<div><label>شرح دریافت / شماره پیگیری (اختیاری)</label><input name="receipt_notes" maxlength="350"></div></div>'
-    body+='<p class="m2-hint">فقط مشخص کن وجه به تو رسیده یا به مهر؛ شماره حساب و نام بانک لازم نیست. واریزی به مهر در حساب مهر منظور می‌شود و دریافت به تو در ریز فاکتور ثبت می‌شود.</p>'
+    body+='<p class="m2-hint">فقط مشخص کن وجه به تو رسیده یا به مه مهر؛ شماره حساب و نام بانک لازم نیست. واریزی به مه مهر در حساب مه مهر منظور می‌شود و دریافت به تو در ریز فاکتور ثبت می‌شود.</p>'
     body+='<button class="m2-btn" type="submit" id="invoice-save-button">ثبت نهایی فاکتور و دریافتی</button>'
     body+='</section></form>'
     body+=r'''<script>
@@ -275,7 +290,7 @@ def edit_form(invoice_id:int,conn=Depends(conn_dep)):
     by_size={r["size"]:r for r in lines}
     body='<h1>ویرایش فاکتور #'+str(invoice_id)+'</h1>'
     body+='<section class="m2-card"><h3>فقط اصلاح تاریخ فاکتور</h3>'
-    body+='<p class="m2-hint">اگر فقط تاریخ اشتباه است، از این فرم استفاده کن؛ مبلغ فروش، اقلام، رسید مشتری، بدهی و طلب مهر و موجودی انبار تغییر نمی‌کنند. پس از ذخیره، داشبورد فروش را در ماه صحیح نشان می‌دهد.</p>'
+    body+='<p class="m2-hint">اگر فقط تاریخ اشتباه است، از این فرم استفاده کن؛ مبلغ فروش، اقلام، رسید مشتری، بدهی و طلب مه مهر و موجودی انبار تغییر نمی‌کنند. پس از ذخیره، داشبورد فروش را در ماه صحیح نشان می‌دهد.</p>'
     body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/date"><input type="hidden" name="request_key" value="'+token()+'"><input type="hidden" name="version" value="'+str(inv["version"])+'">'
     body+='<div class="m2-fields"><div><label>تاریخ واقعی فاکتور</label><input type="date" name="invoice_date" value="'+e(inv["invoice_date"])+'" required></div><div><button class="m2-btn" onclick="return confirm(\'فقط تاریخ فاکتور اصلاح شود؟\')">ذخیره فقط تاریخ</button></div></div></form></section>'
     body+='<p class="m2-hint">فرم زیر برای اصلاح قیمت و تعداد است. برای تغییر صرفاً تاریخ، از فرم بالا استفاده کن.</p>'
@@ -368,86 +383,42 @@ def receipt_edit_post(invoice_id:int,receipt_id:int,amount:str=Form(...),paid_on
 
 @router.get(ROOT+"/invoices/mehr")
 def supplier(conn=Depends(conn_dep)):
-    b=mehr_balance(conn)
-    body='<h1>حساب مه هر</h1><p class="m2-hint">واریزی مشتری به حساب مهر، پولی برای تسویه بدهی خرید از مهر است؛ تا وقتی بدهی بیشتر باشد، تو از مهر طلب خالص نداری. ثبت تهاتر عملیاتی جداگانه است.</p>'
-    body+='<div class="m2-msg">مانده قدیمی مه هر هنوز با دفتر جدید تطبیق داده نشده است؛ عدد فعلی، مانده قطعی همه سال‌ها نیست.</div>'
-    checks=list(conn.execute("""SELECT i.id AS invoice_id,c.name,i.origin,
-        COALESCE((SELECT SUM(qty*sale_unit) FROM sister_invoice_lines
-            WHERE invoice_id=i.id),0)+i.shipping_charge_toman AS sale_total,
-        COALESCE((SELECT SUM(amount) FROM sister_invoice_receipts
-            WHERE invoice_id=i.id),0) AS received_total,
-        COALESCE((SELECT SUM(amount) FROM sister_invoice_receipts
-            WHERE invoice_id=i.id AND destination IN ('mehr','check_mehr')),0) AS receipt_mehr,
-        COALESCE((SELECT SUM(credit_delta) FROM sister_mehr_ledger l
-            JOIN sister_invoice_receipts r ON l.reference='invoice-receipt:'||r.id
-            WHERE r.invoice_id=i.id AND l.kind='customer_to_mehr'),0) AS ledger_mehr
-        FROM sister_invoices i JOIN sister_invoice_customers c ON c.id=i.customer_id
-        WHERE i.is_void=0 ORDER BY i.id DESC"""))
-    problems=[]
-    for item in checks:
-        reasons=[]
-        if item["received_total"]>item["sale_total"]:
-            reasons.append("دریافتی ثبت‌شده از کل فاکتور بیشتر است")
-        if item["ledger_mehr"]!=item["receipt_mehr"]:
-            reasons.append("مبلغ دفتر مهر با رسیدهای فاکتور یکسان نیست")
-        if item["origin"]=="home" and item["receipt_mehr"]>0:
-            reasons.append("وجه نزد مهر ثبت شده، اما مبدأ فاکتور خانه است؛ ارسال واقعی را بررسی کن")
-        if reasons:problems.append((item,reasons))
-    if problems:
-        body+='<section class="m2-card"><h3>مغایرت‌هایی که قبل از اعتماد به مانده مهر باید بررسی شوند</h3>'
-        body+='<p class="m2-hint">عدد خالص مهر تا زمان اصلاح مبالغ رسیدها و مبدأ ارسال فاکتورهای اشتباه قابل اتکا نیست. تغییرات به‌صورت خودکار روی سندها انجام نمی‌شود.</p>'
-        for item,reasons in problems:
-            body+='<p><a href="/invoices/'+str(item["invoice_id"])+'/">فاکتور #'+str(item["invoice_id"])+' / '+e(item["name"])+'</a>: '+e("؛ ".join(reasons))+' — کل فروش '+fmt(item["sale_total"])+'، دریافت '+fmt(item["received_total"])+'، سند مهر '+fmt(item["ledger_mehr"])+' تومان</p>'
-        body+='</section>'
-    body+='<div class="m2-finance-cards"><div class="m2-card"><small>بدهی خالص من به مه هر</small><strong>'+fmt(max(0,-b["net"]))+'</strong><span class="m2-unit">تومان</span></div>'
-    body+='<div class="m2-card"><small>طلب خالص من از مه هر</small><strong>'+fmt(max(0,b["net"]))+'</strong><span class="m2-unit">تومان</span></div>'
+    """Single compact report; invoice details are listed at /invoices."""
+    from .sister_mehr_invoice_report_v1 import summarize_invoice_report
+    report=summarize_invoice_report(conn)
+    body='<h1>حساب من و مه مهر</h1><p class="m2-hint">جمع‌بندی حساب، بدون تکرار جدول فاکتورها</p>'
+    body+='<div class="m2-finance-cards">'
+    for title,value,foot in (
+        ("طلب من",report["claim"],"سهم سود من نزد مه مهر"),
+        ("بدهی من",report["debt"],"مانده خرید فاکتورها و خریدهای مستقل"),
+        ("مازاد نزد من",report["surplus"],"سهم مه مهر از پول در حساب من، پیش از تسویه‌های تطبیق‌نیافته")
+    ):
+        body+='<div class="m2-card"><small>'+e(title)+'</small><strong>'+fmt(value)+'</strong><span class="m2-unit">تومان · '+e(foot)+'</span></div>'
     body+='</div>'
-    body+='<p class="m2-hint">ریز محاسبه: بدهی خرید '+fmt(b["debt"])+' تومان، وجوه مشتری نزد مهر '+fmt(b["credit"])+' تومان. مانده‌های بالا خالص این دو مبلغ‌اند.</p>'
+    if report["unallocated_difference"]:
+        body+='<div class="m2-msg">هشدار تطبیق: اختلاف دفتر کل و تخصیص سندها '+fmt(abs(report["unallocated_difference"]))+' تومان است. مانده قطعی تا بررسی تسویه‌های تخصیص‌نیافته مشخص نیست؛ سندی خودکار تغییر نمی‌کند.</div>'
+    body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices">دیدن همه فاکتورها و جزئیات</a><a href="'+ROOT+'/purchases">خرید کالا</a></div>'
     open_items=mehr_open_items(conn)
-    from .mehr_document_positions_v1 import summarize_mehr_documents
-    doc_positions=summarize_mehr_documents(open_items,b)
-    body+='<section class="m2-card"><h3>طلب من از مهر به تفکیک فاکتور</h3>'
-    body+='<p class="m2-hint">مبالغ زیر مازاد وجه مشتری نزد مهر پس از کسر بهای خرید و پرداخت اختصاصی هر سند است. این طلب‌های سندی در مانده خالص کل مهر قبلاً منظور شده‌اند؛ جمع آن‌ها را دوباره به طلب کل اضافه نکن.</p>'
-    body+='<div class="m2-finance-cards"><div class="m2-card"><small>جمع طلب‌های فاکتوری من از مهر</small><strong>'+fmt(doc_positions["invoice_excess"])+'</strong><span class="m2-unit">تومان · قبل از تهاتر با سایر بدهی‌ها</span></div>'
-    body+='<div class="m2-card"><small>جمع بدهی‌های باز فاکتور به مهر</small><strong>'+fmt(doc_positions["invoice_due"])+'</strong><span class="m2-unit">تومان · قبل از تهاتر</span></div>'
-    body+='<div class="m2-card"><small>بدهی باز خرید مستقل به مهر</small><strong>'+fmt(doc_positions["purchases_due"])+'</strong><span class="m2-unit">تومان · قبل از تهاتر</span></div></div>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>فاکتور</th><th>بهای خرید از مهر</th><th>وجه مشتری نزد مهر</th><th>پرداخت من بابت سند</th><th>طلب من از مهر بابت این سند</th><th>بدهی من به مهر بابت این سند</th></tr></thead><tbody>'
-    for p in doc_positions["invoices"]:
-        body+='<tr><td><a href="/invoices/'+str(p["id"])+'/">'+e(p["label"])+'</a></td><td>'+fmt(p["gross"])+'</td><td>'+fmt(p["customer"])+'</td><td>'+fmt(p["assigned"])+'</td><td>'+fmt(p["excess"])+'</td><td>'+fmt(p["due"])+'</td></tr>'
-    body+='</tbody></table></div>'
-    body+='<p class="m2-hint">طلب خالص واقعی کل دفتر پس از کسر بدهی‌ها: '+fmt(doc_positions["net_claim"])+' تومان؛ بدهی خالص واقعی کل دفتر: '+fmt(doc_positions["net_payable"])+' تومان. اختلاف بین جمع مانده سندها و دفتر کل (مانند تسویه‌های تخصیص‌نیافته یا تهاترهای قدیمی): '+fmt(doc_positions["unallocated_difference"])+' تومان. اختلاف غیرصفر نیازمند تطبیق است، نه ثبت مجدد پول.</p>'
-    body+='</section>'
-    body+='<section class="m2-card"><h3>بدهی‌های باز مهر به تفکیک فاکتور و خرید</h3>'
-    if open_items:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>سند</th><th>تاریخ</th><th>بهای خرید</th><th>واریزی مشتری نزد مهر</th><th>پرداخت اختصاص‌یافته</th><th>مانده سند</th></tr></thead><tbody>'
-        for item in open_items:
-            title='<a href="'+ROOT+'/invoices/'+str(item["id"])+'">'+e(item["label"])+'</a>' if item["kind"]=="invoice" else e(item["label"])
-            body+='<tr><td>'+title+'</td><td>'+jal_label(item["date"])+'</td><td>'+fmt(item["gross"])+'</td><td>'+fmt(item["credit"])+'</td><td>'+fmt(item["paid"])+'</td><td>'+fmt(item["remaining"])+'</td></tr>'
-        body+='</tbody></table></div>'
-    else:body+='<p class="m2-hint">فعلاً فاکتور یا خرید باز ثبت نشده است.</p>'
-    body+='</section>'
-    body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices">فاکتورها</a><a href="'+ROOT+'/purchases">ثبت خرید کالا</a></div>'
-    body+='<section class="m2-card"><h3>ثبت تسویه یا تهاتر</h3>'
+    body+='<details class="m2-card"><summary><strong>ثبت پرداخت و تهاتر با مه مهر</strong></summary>'
     body+='<form method="post" action="'+ROOT+'/invoices/mehr/settle"><input type="hidden" name="request_key" value="'+token()+'"><div class="m2-fields">'
-    body+='<div><label>نوع عملیات</label><select name="kind" id="mehr-action"><option value="paid_to_mehr">پرداخت من به مه هر</option><option value="offset">تهاتر وجوه مشتری با بدهی خرید</option><option value="received_from_mehr">واریز مه هر به من</option></select></div>'
-    body+='<div id="mehr-target-wrap"><label>انتخاب فاکتور یا خرید بابت پرداخت</label><select name="target" id="mehr-target"><option value="">انتخاب سند</option>'
+    body+='<div><label>نوع عملیات</label><select name="kind" id="mehr-action"><option value="paid_to_mehr">پرداخت من به مه مهر</option><option value="offset">تهاتر وجوه مشتری با بدهی خرید</option><option value="received_from_mehr">دریافت من از مه مهر</option></select></div>'
+    body+='<div id="mehr-target-wrap"><label>فاکتور یا خرید</label><select name="target" id="mehr-target"><option value="">انتخاب سند</option>'
     for item in open_items:
         if item["remaining"]>0:
-            body+='<option value="'+e(item["target"])+'">'+e(item["label"])+' · مانده '+fmt(item["remaining"])+' تومان</option>'
+            body+='<option value="'+e(item["target"])+'">'+e(item["label"])+' · '+fmt(item["remaining"])+' تومان</option>'
     body+='</select></div>'
-    body+='<div><label>مبلغ (تومان)</label><input type="text" inputmode="numeric" dir="ltr" name="amount" placeholder="مثلاً 18000000" required></div>'
+    body+='<div><label>مبلغ (تومان)</label><input type="text" inputmode="numeric" dir="ltr" name="amount" required></div>'
     body+='<div><label>تاریخ ثبت</label><input type="date" name="day" value="'+today()+'" required></div>'
-    body+='<p class="m2-hint">تسویه با مهر فقط با مبلغ، تاریخ و سند ثبت می‌شود؛ نام بانک لازم نیست. واریزی مشتری به مهر قبلاً در طلب/بدهی لحاظ شده و با تسویه دوم دوباره به‌عنوان دریافت ثبت نمی‌شود.</p>'
     body+='<div><label>توضیحات</label><input name="notes" maxlength="350"></div>'
     body+='</div><button class="m2-btn">ثبت تسویه</button></form>'
     body+='<script>(function(){var a=document.getElementById("mehr-action"),w=document.getElementById("mehr-target-wrap"),t=document.getElementById("mehr-target");if(!a)return;function update(){var pay=a.value==="paid_to_mehr";w.style.display=pay?"":"none";t.required=pay;}a.addEventListener("change",update);update();})();</script>'
-    body+='</section>'
-    body+='<section class="m2-card"><h3>گردش حساب مه هر</h3><div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>نوع</th><th>تغییر بدهی خرید</th><th>تغییر وجه مشتری نزد مهر</th><th>توضیحات</th></tr></thead><tbody>'
-    labels={"purchase_general":"خرید کالا","purchase":"خرید خانه","factory_invoice":"ارسال کارخانه","customer_to_mehr":"واریز/چک مشتری","offset":"تهاتر","paid_to_mehr":"پرداخت به مه هر","received_from_mehr":"دریافت از مه هر"}
-    for r in conn.execute("SELECT * FROM sister_mehr_ledger ORDER BY id DESC LIMIT 200"):
-        body+='<tr><td>'+jal_label(r["occurred_on"])+'</td><td>'+e(labels.get(r["kind"],r["kind"]))+'</td><td>'+fmt(r["debt_delta"])+'</td><td>'+fmt(r["credit_delta"])+'</td><td>'+e(r["notes"])+'</td></tr>'
-    body+='</tbody></table></div></section>'
-    return page_with_style("حساب مه هر",body)
+    body+='</details>'
+    body+='<details class="m2-card"><summary><strong>گردش حساب مه مهر</strong></summary><div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>نوع</th><th>تغییر بدهی خرید</th><th>تغییر وجه مشتری نزد مه مهر</th><th>توضیحات</th></tr></thead><tbody>'
+    labels={"purchase_general":"خرید کالا","purchase":"خرید خانه","factory_invoice":"ارسال کارخانه","customer_to_mehr":"واریز/چک مشتری","offset":"تهاتر","paid_to_mehr":"پرداخت به مه مهر","received_from_mehr":"دریافت از مه مهر"}
+    for entry in conn.execute("SELECT * FROM sister_mehr_ledger ORDER BY id DESC LIMIT 200"):
+        body+='<tr><td>'+jal_label(entry["occurred_on"])+'</td><td>'+e(labels.get(entry["kind"],entry["kind"]))+'</td><td>'+fmt(entry["debt_delta"])+'</td><td>'+fmt(entry["credit_delta"])+'</td><td>'+e(entry["notes"])+'</td></tr>'
+    body+='</tbody></table></div></details>'
+    return page_with_style("حساب مه مهر",body)
 
 @router.post(ROOT+"/invoices/mehr/settle")
 def settle(kind:str=Form(...),amount:str=Form(...),day:str=Form(...),request_key:str=Form(...),
@@ -479,7 +450,7 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     total=sum(r["qty"]*r["sale_unit"] for r in lines)+int(inv["shipping_charge_toman"])
     cost=sum(r["qty"]*r["purchase_unit"] for r in lines)
     paid=sum(r["amount"] for r in receipts)
-    body='<h1>فاکتور شماره '+str(invoice_id)+'</h1><div class="m2-tabs"><a href="'+ROOT+'/invoices">فاکتورها</a><a href="'+ROOT+'/invoices/mehr">حساب مه هر</a>'
+    body='<h1>فاکتور شماره '+str(invoice_id)+'</h1><div class="m2-tabs"><a href="'+ROOT+'/invoices">فاکتورها</a><a href="'+ROOT+'/invoices/mehr">حساب مه مهر</a>'
     if not inv["is_void"]:
         body+='<a class="m2-invoice-edit" href="/invoices/'+str(invoice_id)+'/edit/">✎ ویرایش فاکتور</a>'
         if inv["origin"]=="home":
@@ -501,29 +472,29 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     if inv["origin"]=="factory" and inv["status"]=="dispatched":
         item=next((r for r in mehr_open_items(conn) if r["kind"]=="invoice" and r["id"]==invoice_id),None)
         if item:
-            body+='<p class="m2-hint">حساب تأمین‌کننده این فاکتور: بهای خرید '+fmt(item["gross"])+' تومان، وجوه مشتری نزد مهر '+fmt(item["credit"])+' تومان، پرداخت من به مهر '+fmt(item["paid"])+' تومان، <strong>مانده پرداخت این فاکتور به مهر: '+fmt(item["remaining"])+' تومان</strong>. این مبلغ با مانده مشتری فرق دارد.</p>'
+            body+='<p class="m2-hint">حساب تأمین‌کننده این فاکتور: بهای خرید '+fmt(item["gross"])+' تومان، وجوه مشتری نزد مه مهر '+fmt(item["credit"])+' تومان، پرداخت من به مه مهر '+fmt(item["paid"])+' تومان، <strong>مانده پرداخت این فاکتور به مه مهر: '+fmt(item["remaining"])+' تومان</strong>. این مبلغ با مانده مشتری فرق دارد.</p>'
             linked=list(conn.execute("""SELECT l.occurred_on,l.debt_delta,l.notes
                 FROM sister_mehr_settlement_links a
                 JOIN sister_mehr_ledger l ON l.reference=a.reference
                 WHERE a.target_type='invoice' AND a.target_id=? AND l.kind='paid_to_mehr'
                 ORDER BY l.id DESC""",(invoice_id,)))
             if linked:
-                body+='<h3>تاریخچه تسویه من با مهر برای این فاکتور</h3>'
+                body+='<h3>تاریخچه تسویه من با مه مهر برای این فاکتور</h3>'
                 for payment in linked:
                     body+='<p>'+jal_label(payment["occurred_on"])+' — '+fmt(-payment["debt_delta"])+' تومان — '+e(payment["notes"])+'</p>'
     if inv["status"]=="draft" and not inv["is_void"]:
-        body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/dispatch"><button class="m2-btn" onclick="return confirm(\'ارسال قطعی شود؟ این عملیات بر موجودی یا بدهی مه هر اثر می‌گذارد.\')">تأیید ارسال قطعی</button></form>'
+        body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/dispatch"><button class="m2-btn" onclick="return confirm(\'ارسال قطعی شود؟ این عملیات بر موجودی یا بدهی مه مهر اثر می‌گذارد.\')">تأیید ارسال قطعی</button></form>'
     body+='</section>'
     body+='<section class="m2-card"><h3>پرداخت‌های مشتری</h3>'
     for r in receipts:
-        label={"mine":"به حساب من","mehr":"به حساب مه هر","check_mehr":"چک تحویل مه هر"}[r["destination"]]
+        label={"mine":"به حساب من","mehr":"به حساب مه مهر","check_mehr":"چک تحویل مه مهر"}[r["destination"]]
         body+='<p>'+jal_label(r["paid_on"])+' — '+e(label)+' — '+fmt(r["amount"])+' تومان'+(' — تاریخ چک '+jal_label(r["check_date"]) if r["check_date"] else '')+' — '+e(r["notes"])+'</p>'
         if not inv["is_void"]:
             body+='<details><summary>ویرایش این دریافتی</summary><form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/receipts/'+str(r["id"])+'/edit">'
             body+='<input type="hidden" name="request_key" value="'+token()+'"><div class="m2-fields">'
             body+='<div><label>مبلغ صحیح (تومان)</label><input type="number" name="amount" min="1" value="'+str(r["amount"])+'" required></div>'
             body+='<div><label>دریافت‌کننده واقعی وجه</label><select name="destination">'
-            for code,desc in (("mine","به من"),("mehr","به مهر"),("check_mehr","چک به مهر")):
+            for code,desc in (("mine","به من"),("mehr","به مه مهر"),("check_mehr","چک به مه مهر")):
                 body+='<option value="'+code+'"'+(" selected" if r["destination"]==code else "")+'>'+desc+'</option>'
             body+='</select></div>'
             body+='<div><label>تاریخ دریافت</label><input type="date" name="paid_on" value="'+e(r["paid_on"])+'" required></div>'
@@ -535,7 +506,7 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     if total>paid and not inv["is_void"]:
         body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/receipt"><input type="hidden" name="request_key" value="'+token()+'"><div class="m2-fields">'
         body+='<div><label>مبلغ (تومان)</label><input type="number" min="1" max="'+str(total-paid)+'" name="amount" required></div>'
-        body+='<div><label>وجه به چه کسی رسیده؟</label><select name="destination"><option value="mine">به من</option><option value="mehr">به مهر</option><option value="check_mehr">چک به مهر</option></select></div>'
+        body+='<div><label>وجه به چه کسی رسیده؟</label><select name="destination"><option value="mine">به من</option><option value="mehr">به مه مهر</option><option value="check_mehr">چک به مه مهر</option></select></div>'
         body+='<p class="m2-hint">فقط دریافت‌کننده واقعی وجه مهم است؛ شماره حساب و نام بانک ثبت نمی‌شود.</p>'
         body+='<div><label>تاریخ پرداخت</label><input type="date" name="paid_on" value="'+today()+'" required></div>'
         body+='<div><label>تاریخ چک (در صورت چک)</label><input type="date" name="check_date"></div>'
@@ -544,7 +515,7 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     body+='</section>'
     if not inv["is_void"]:
         body+='<section class="m2-card" id="invoice-cancel"><h3>حذف / ابطال فاکتور</h3>'
-        body+='<p class="m2-hint">ابطال فقط وقتی مجاز است که هیچ دریافت مشتری و هیچ تسویه لینک‌شده مهر وجود نداشته باشد. موجودی یا بدهی ثبت‌شده با سند اصلاحی برگردانده می‌شود و سابقه باقی می‌ماند.</p>'
+        body+='<p class="m2-hint">ابطال فقط وقتی مجاز است که هیچ دریافت مشتری و هیچ تسویه لینک‌شده مه مهر وجود نداشته باشد. موجودی یا بدهی ثبت‌شده با سند اصلاحی برگردانده می‌شود و سابقه باقی می‌ماند.</p>'
         body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/cancel">'
         body+='<input type="hidden" name="request_key" value="'+token()+'"><input type="hidden" name="version" value="'+str(inv["version"])+'">'
         body+='<button class="m2-btn" style="background:#803640;color:#fff!important" onclick="return confirm(\'فاکتور ابطال شود؟ این کار اثر موجودی یا بدهی آن را اصلاح می‌کند و قابل بازگشت خودکار نیست.\')">حذف / ابطال فاکتور</button></form></section>'
