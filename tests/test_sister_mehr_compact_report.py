@@ -54,6 +54,7 @@ class MehrCompactReportTests(unittest.TestCase):
         self.assertEqual(report["unallocated_difference"], 0)
 
     def test_invoice_and_mehr_pages_show_separate_content(self):
+        from daily_sales_service.app import app  # initialize registered routes first
         from daily_sales_service.sister_invoice_api import page_invoices, supplier
         iid = self.invoice()
         dispatch_invoice(self.db, iid)
