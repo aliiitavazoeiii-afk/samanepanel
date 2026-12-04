@@ -25,7 +25,7 @@ router=APIRouter()
 
 def nav(active=""):
     tabs=[("finance","مرکز مالی"),("finance/accounts","حساب‌ها"),
-          ("invoices/mehr","حساب مه هر"),
+          ("invoices/mehr","حساب مه مهر"),
           ("finance/movements?section=receipt","دریافتی‌ها"),
           ("finance/movements?section=payment","پرداختی‌ها"),
           ("finance/sales","گزارش فروش"),
@@ -62,13 +62,13 @@ def finance_home(conn=Depends(conn_dep)):
     if conn.execute("SELECT COUNT(*) FROM sister_purchase_orders").fetchone()[0]:
         body+='<div class="m2-msg">بدهی خرید تأمین‌کنندگان در جمع‌های مالی ثبت‌شده لحاظ می‌شود؛ مانده‌های قدیمی منتقل نشده‌اند و باید تطبیق داده شوند.</div>'
     if conn.execute("SELECT COUNT(*) FROM sister_invoices").fetchone()[0]:
-        body+='<div class="m2-msg">سود فاکتورهای ارسال‌شده قالب در فروش کل لحاظ شده است. طلب مشتری و حساب مه هر هم در کارت‌های مالی هستند؛ برای جزئیات، صفحات مربوط را باز کن.</div>'
+        body+='<div class="m2-msg">سود فاکتورهای ارسال‌شده قالب در فروش کل لحاظ شده است. طلب مشتری و حساب مه مهر هم در کارت‌های مالی هستند؛ برای جزئیات، صفحات مربوط را باز کن.</div>'
     body+=nav("finance")
     body+='<p><a class="m2-btn" href="'+ROOT+'/finance/open-invoices">فاکتورهای باز و مانده‌های پرداخت‌نشده</a></p>'
     body+=tiles([("جمع طلب پلتفرم‌ها",info["total_receivable"],"تومان"),
                  ("طلب مشتریان فاکتورها",info["invoice_receivable"],"تومان"),
-                 ("بدهی خالص من به مه هر",max(0,info["mehr_payable"]-info["mehr_receivable"]),"تومان · پس از کسر وجوه مشتری"),
-                 ("طلب خالص من از مه هر",max(0,info["mehr_receivable"]-info["mehr_payable"]),"تومان · اگر وجوه نزد مهر بیشتر از بدهی باشد"),
+                 ("بدهی خالص من به مه مهر",max(0,info["mehr_payable"]-info["mehr_receivable"]),"تومان · پس از کسر وجوه مشتری"),
+                 ("طلب خالص من از مه مهر",max(0,info["mehr_receivable"]-info["mehr_payable"]),"تومان · اگر وجوه نزد مه مهر بیشتر از بدهی باشد"),
                  ("بدهی سایر تأمین‌کنندگان",info["supplier_payable"],"تومان"),
                  ("پیش‌دریافت فاکتورهای ارسال‌نشده",info["customer_advances"],"تومان"),
                  ("فروش ثبت‌شده",sales["gross"],"تومان"),
@@ -80,19 +80,19 @@ def finance_home(conn=Depends(conn_dep)):
                  ("سود فروش پس از هزینه‌های جاری",
                   (sales["profit"]-expense_total(conn) if sales["profit"] is not None else None),
                   "تومان · بدون دوباره‌شماری پرداخت خرید کالا")])
-    body+='<p class="m2-hint">ریز حساب مهر: بدهی خرید '+fmt(info["mehr_payable"])+' تومان، وجوه مشتری نزد مهر '+fmt(info["mehr_receivable"])+' تومان؛ کارت طلب فقط مازاد خالص را نشان می‌دهد.</p>'
+    body+='<p class="m2-hint">ریز حساب مه مهر: بدهی خرید '+fmt(info["mehr_payable"])+' تومان، وجوه مشتری نزد مه مهر '+fmt(info["mehr_receivable"])+' تومان؛ کارت طلب فقط مازاد خالص را نشان می‌دهد.</p>'
     from .mehr_document_positions_v1 import summarize_mehr_documents
     mehr_docs=summarize_mehr_documents(mehr_open_items(conn),mehr_balance(conn))
-    body+='<section class="m2-card m2-finance-section"><h3>طلب و بدهی من از مهر؛ تفکیک سندها</h3>'
-    body+='<p class="m2-hint">ممکن است از یک فاکتور طلب داشته باشی ولی کل حساب مهر به علت بدهی‌های دیگر، بدهکار باشد. این ارقام سندی هستند و نباید دوباره به جمع طلب خالص افزوده شوند.</p>'
-    body+=tiles([("طلب من از مهر بابت فاکتورها",mehr_docs["invoice_excess"],"تومان · پیش از تهاتر با بدهی‌های دیگر"),
-                 ("بدهی فاکتورها به مهر",mehr_docs["invoice_due"],"تومان · پیش از تهاتر"),
-                 ("بدهی خریدهای مستقل به مهر",mehr_docs["purchases_due"],"تومان · پیش از تهاتر")])
-    body+='<p><a class="m2-btn" href="'+ROOT+'/invoices/mehr">مشاهده ریز طلب هر مشتری در حساب مهر</a></p></section>'
+    body+='<section class="m2-card m2-finance-section"><h3>طلب و بدهی من از مه مهر؛ تفکیک سندها</h3>'
+    body+='<p class="m2-hint">ممکن است از یک فاکتور طلب داشته باشی ولی کل حساب مه مهر به علت بدهی‌های دیگر، بدهکار باشد. این ارقام سندی هستند و نباید دوباره به جمع طلب خالص افزوده شوند.</p>'
+    body+=tiles([("طلب من از مه مهر بابت فاکتورها",mehr_docs["invoice_excess"],"تومان · پیش از تهاتر با بدهی‌های دیگر"),
+                 ("بدهی فاکتورها به مه مهر",mehr_docs["invoice_due"],"تومان · پیش از تهاتر"),
+                 ("بدهی خریدهای مستقل به مه مهر",mehr_docs["purchases_due"],"تومان · پیش از تهاتر")])
+    body+='<p><a class="m2-btn" href="'+ROOT+'/invoices/mehr">مشاهده ریز طلب هر مشتری در حساب مه مهر</a></p></section>'
     if sales["unknown_cost_lines"]:
         body+=f'<div class="m2-msg">{sales["unknown_cost_lines"]} ردیف فاقد بهای تمام‌شده است؛ سود کل قطعی نیست.</div>'
     body+='<p class="m2-hint">سود قالب‌ها شامل فاکتورهای ارسال‌شده و فروش‌های کانال قالب است؛ هر فروش باید فقط یک بار در سیستم ثبت شود. پرداخت خرید کالا دوباره هزینه حساب نمی‌شود. هزینه‌های جاری بدون تعیین بانک فقط در دفتر هزینه ثبت می‌شوند و تا زمان انتساب حساب، از مانده بانک کسر نمی‌شوند.</p>'
-    body+='<p><a class="m2-btn" href="'+ROOT+'/invoices/mehr">جزئیات حساب مه هر و تهاتر</a></p>'
+    body+='<p><a class="m2-btn" href="'+ROOT+'/invoices/mehr">جزئیات حساب مه مهر و تهاتر</a></p>'
     from .sister_business_cash_ui_v1 import _summaries
     body+=_summaries(conn)
     body+='<h3 class="m2-bundle-label">طلب هر پلتفرم</h3>'+platform_tiles(conn)
@@ -107,7 +107,7 @@ def finance_home(conn=Depends(conn_dep)):
     body+=f'<a class="m2-btn" href="{ROOT}/finance/movements?section=payment">ثبت پرداختی</a>'
     body+=f'<a class="m2-btn" href="{ROOT}/finance/sales">گزارش تفصیلی فروش</a>'
     body+='<a class="m2-btn" href="/calculator/">محاسبه‌گر</a></div>'
-    body+='<p class="m2-hint">دریافت‌ها فقط با مقصد «به من» یا «به مهر» ثبت می‌شوند. سوابق بانکی قدیمی برای حفظ تاریخچه باقی مانده‌اند، ولی در ثبت‌های جدید نیازی به نام بانک نیست.</p>'
+    body+='<p class="m2-hint">دریافت‌ها فقط با مقصد «به من» یا «به مه مهر» ثبت می‌شوند. سوابق بانکی قدیمی برای حفظ تاریخچه باقی مانده‌اند، ولی در ثبت‌های جدید نیازی به نام بانک نیست.</p>'
     return page_with_style("مرکز مالی",body)
 
 
@@ -122,14 +122,14 @@ def open_invoice_balances(conn=Depends(conn_dep)):
     unallocated=conn.execute("""SELECT COALESCE(SUM(amount),0),COUNT(*)
         FROM sister_invoice_receipts WHERE destination='mine' AND account_id IS NULL""").fetchone()
     body='<h1>فاکتورهای باز و مانده طرف‌حساب‌ها</h1>'
-    body+='<p class="m2-hint">دریافت‌های «به من» از وجه نزد مهر جدا هستند. برای هیچ‌کدام شماره حساب لازم نیست. پرداخت‌های فاکتور را دوباره در مالی ثبت نکن.</p>'
+    body+='<p class="m2-hint">دریافت‌های «به من» از وجه نزد مه مهر جدا هستند. برای هیچ‌کدام شماره حساب لازم نیست. پرداخت‌های فاکتور را دوباره در مالی ثبت نکن.</p>'
     body+=nav("finance")
     body+=tiles([("مانده مشتریان",sum(int(x["gross"])-int(x["paid"]) for x in rows),"تومان · فاکتورهای ارسال‌شده"),
                  ("دریافت‌های ثبت‌شده به من",int(unallocated[0]),"تومان · "+str(int(unallocated[1]))+" دریافت بدون تعیین حساب بانکی"),
-                 ("بدهی خالص من به مه هر",max(0,-mehr["net"]),"تومان · پس از کسر وجوه مشتری"),
-                 ("طلب خالص من از مه هر",max(0,mehr["net"]),"تومان · در صورت مازاد نزد مهر"),
+                 ("بدهی خالص من به مه مهر",max(0,-mehr["net"]),"تومان · پس از کسر وجوه مشتری"),
+                 ("طلب خالص من از مه مهر",max(0,mehr["net"]),"تومان · در صورت مازاد نزد مه مهر"),
                  ("بدهی سایر تأمین‌کنندگان",sum(int(x["due"]) for x in supplier_rows),"تومان")])
-    body+='<p class="m2-hint">ریز حساب مهر: کل بدهی خرید '+fmt(mehr["debt"])+' تومان؛ وجوه مشتری نزد مهر '+fmt(mehr["credit"])+' تومان. این دو مبلغ برای محاسبه مانده خالص فقط یک‌بار در مقابل هم قرار می‌گیرند.</p>'
+    body+='<p class="m2-hint">ریز حساب مه مهر: کل بدهی خرید '+fmt(mehr["debt"])+' تومان؛ وجوه مشتری نزد مه مهر '+fmt(mehr["credit"])+' تومان. این دو مبلغ برای محاسبه مانده خالص فقط یک‌بار در مقابل هم قرار می‌گیرند.</p>'
     body+='<section class="m2-card"><h3>فاکتورهای باز مشتریان</h3>'
     if rows:
         body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>شماره</th><th>مشتری</th><th>تاریخ</th><th>جمع</th><th>دریافتی</th><th>مانده</th></tr></thead><tbody>'
@@ -146,7 +146,7 @@ def open_invoice_balances(conn=Depends(conn_dep)):
         body+='</tbody></table></div>'
     else:body+='<p class="m2-hint">بدهی ثبت‌شدهٔ بازی برای تأمین‌کنندگان دیگر وجود ندارد.</p>'
     body+='</section>'
-    body+='<p class="m2-hint">بدهی مه هر در دفتر جداگانه اوست و جزئیات پرداخت و تهاتر را از <a href="'+ROOT+'/invoices/mehr">حساب مه هر</a> ثبت کن. مانده‌های افتتاحیه قدیمی هنوز تطبیق نهایی نشده‌اند.</p>'
+    body+='<p class="m2-hint">بدهی مه مهر در دفتر جداگانه اوست و جزئیات پرداخت و تهاتر را از <a href="'+ROOT+'/invoices/mehr">حساب مه مهر</a> ثبت کن. مانده‌های افتتاحیه قدیمی هنوز تطبیق نهایی نشده‌اند.</p>'
     return page_with_style("فاکتورهای باز",body)
 
 @router.get(ROOT+"/finance/accounts")
@@ -160,8 +160,8 @@ def finance_accounts(conn=Depends(conn_dep)):
     for x in positions.values():
         body+=f'<tr><th>{e(x["title"])}</th><td>{fmt(x["sales_net"])}</td><td>{fmt(x["received"])}</td><td>{fmt(x["outstanding"])}</td></tr>'
     body+='</tbody></table></div></section>'
-    body+='<section class="m2-card m2-finance-section"><h3>دریافت به من یا مهر</h3>'
-    body+='<p class="m2-hint">از این پس مقصد دریافتی را فقط در فرم همان فاکتور مشخص کن: «به من»، «به مهر»، یا «چک به مهر». در این صفحه نیازی به تعریف حساب بانکی نیست. ثبت‌های قدیمی بانکی حذف نشده‌اند.</p></section>'
+    body+='<section class="m2-card m2-finance-section"><h3>دریافت به من یا مه مهر</h3>'
+    body+='<p class="m2-hint">از این پس مقصد دریافتی را فقط در فرم همان فاکتور مشخص کن: «به من»، «به مه مهر»، یا «چک به مه مهر». در این صفحه نیازی به تعریف حساب بانکی نیست. ثبت‌های قدیمی بانکی حذف نشده‌اند.</p></section>'
     body+='<p class="m2-hint">بهای کالای فروخته‌شده از سود کم می‌شود، نه از طلب پلتفرم. دریافت وجه هم فروش تازه ایجاد نمی‌کند.</p>'
     return page_with_style("حساب‌ها",body)
 
@@ -182,7 +182,7 @@ def add_outgoing(purpose:str=Form(...),amount:str=Form(...),paid_on:str=Form(...
                  item_description:str=Form(""),conn=Depends(conn_dep)):
     try:
         if purpose in ("supplier:mehr","supplier:holder"):
-            raise ImportErrorDetail("تسویه مهر فقط در صفحه اختصاصی حساب مهر ثبت می‌شود.")
+            raise ImportErrorDetail("تسویه مه مهر فقط در صفحه اختصاصی حساب مه مهر ثبت می‌شود.")
         record_outgoing(conn,purpose,amount,paid_on,request_key,notes,other_supplier,
                             business_code=business_code,item_description=item_description)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
