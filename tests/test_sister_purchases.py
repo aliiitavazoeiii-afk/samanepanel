@@ -191,9 +191,9 @@ class SupplierPurchasesTest(unittest.TestCase):
         from daily_sales_service.app import app
         from daily_sales_service.sister_invoice_api import supplier
         page=supplier(conn=self.conn).body.decode("utf-8")
-        self.assertIn("حساب مه هر",page)
-        self.assertIn("ثبت تسویه یا تهاتر",page)
-        self.assertIn("واریز مه هر به من",page)
+        self.assertIn("حساب مه مهر",page)
+        self.assertIn("ثبت پرداخت و تهاتر با مه مهر",page)
+        self.assertIn("دریافت من از مه مهر",page)
 
     def test_supplier_purchase_liability_is_reflected_in_overall_capital(self):
         from daily_sales_service.app import app
