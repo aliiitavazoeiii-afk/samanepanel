@@ -29,8 +29,14 @@ rollback_on_failure() {
     ROLLED_BACK=1
     docker image tag "dia-darma-fresh-web-premehr:$STAMP" dia-darma-fresh-web:latest || true
     docker image tag "dia-darma-fresh-sister-premehr:$STAMP" dia-darma-fresh-sister-digikala:latest || true
-    docker compose -f "$COMPOSE" up -d --no-build --no-deps sister-digikala web || true
-    echo "ROLLBACK_ATTEMPTED: check services. Do not restore database unless separately verified."
+    # Force containers to be recreated from the preserved old image digests.
+    # Without --force-recreate, Compose may simply report 'Running' and keep
+    # the newly deployed containers despite the attempted rollback.
+    if docker compose -f "$COMPOSE" up -d --force-recreate --no-build --no-deps sister-digikala web; then
+      echo "ROLLBACK_RECREATE_OK: check service health. Do not restore database."
+    else
+      echo "ROLLBACK_RECREATE_FAILED: inspect Docker service state before further actions."
+    fi
   else
     echo "RELEASE_NOT_APPLIED: previous running containers were not intentionally replaced."
   fi
@@ -145,9 +151,25 @@ for route,markers in (
         assert marker in html,(route,marker)
     print("SCOPED_HTTP_OK",route)
 PY
-code="$(curl --max-time 15 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/invoices/)"
-test "$code" = 302 || { echo "Django invoice route failed: $code"; false; }
-code="$(curl --max-time 15 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/purchases/)"
-test "$code" = 302 || { echo "Django purchases route failed: $code"; false; }
+# Django may need time to bind after container replacement. In HTTPS-only
+# deployments, local plain HTTP returns a legitimate 301 instead of login 302.
+# Always surface the status and avoid failing silently on connection refusal.
+check_django_route() {
+  route="$1"
+  code="000"
+  for attempt in $(seq 1 30); do
+    code="$(curl --max-time 6 --connect-timeout 3 -s -o /dev/null -w '%{http_code}' \
+      "http://127.0.0.1:18081$route")" || code="000"
+    case "$code" in
+      301|302|303) echo "DJANGO_ROUTE_OK $route HTTP=$code"; return 0 ;;
+      000|502|503|504) sleep 2 ;;
+      *) echo "DJANGO_ROUTE_UNEXPECTED $route HTTP=$code"; return 1 ;;
+    esac
+  done
+  echo "DJANGO_ROUTE_UNAVAILABLE $route HTTP=$code"
+  return 1
+}
+check_django_route /invoices/
+check_django_route /purchases/
 echo "MEHR_UI_INSTALL_DONE version=$(git rev-parse --short HEAD) backup=$STAMP"
 docker compose -f "$COMPOSE" ps
