@@ -33,7 +33,7 @@ class MehrCompactReportTests(unittest.TestCase):
 
     def test_pure_allocation_owner_profit_held_by_supplier(self):
         x = invoice_allocation(150000, 110000, 0, 60000)
-        self.assertEqual(x, {"claim": 40000, "debt": 90000, "surplus": 0})
+        self.assertEqual(x, {"claim": 0, "debt": 50000, "surplus": 0})
         self.assertEqual(x["claim"] - x["debt"], -50000)
 
     def test_read_only_snapshot_with_customer_balance(self):
@@ -79,9 +79,25 @@ class MehrCompactReportTests(unittest.TestCase):
         report = summarize_invoice_report(self.db)
         item = next(x for x in report["invoices"] if x["id"] == invoice_id)
         self.assertEqual((item["claim"], item["debt"], item["surplus"]),
-                         (40000, 90000, 0))
+                         (0, 50000, 0))
         self.assertEqual(report["ledger_net"], -50000)
         self.assertEqual(report["unallocated_difference"], 0)
+
+    def test_invoice_7_supplier_document_nets_excess_against_purchase_cost(self):
+        # Real-world invoice pattern, reconstructed using rounded amounts,
+        # without touching or copying production customer data.
+        result = invoice_allocation(
+            sale=656000000, cost=492000000,
+            mine=0, mehr=650000000, assigned=0)
+        self.assertEqual(result, {
+            "claim": 158000000, "debt": 0, "surplus": 0})
+        self.assertEqual(result["claim"] - result["debt"], 158000000)
+
+    def test_invoice_cannot_show_both_claim_and_debt(self):
+        for mehr in (0, 30000, 60000, 110000, 170000):
+            result = invoice_allocation(
+                sale=150000, cost=110000, mine=0, mehr=mehr)
+            self.assertFalse(result["claim"] and result["debt"])
 
     def test_unposted_factory_advance_is_not_earned_margin_or_purchase_debt(self):
         invoice_id = self.invoice()
