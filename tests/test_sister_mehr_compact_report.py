@@ -5,7 +5,7 @@ from pathlib import Path
 
 from daily_sales_service.engine import init_db
 from daily_sales_service.sister_invoices import create_invoice, dispatch_invoice, record_receipt, settlement
-from daily_sales_service.sister_mehr_invoice_report_v1 import invoice_allocation, summarize_invoice_report
+from daily_sales_service.sister_mehr_invoice_report_v1 import invoice_allocation, invoice_cash_settlement, summarize_invoice_report
 from daily_sales_service.effective_costs import today
 
 
@@ -157,6 +157,38 @@ class MehrCompactReportTests(unittest.TestCase):
         # misclassified as earned margin while the invoice is still a draft.
         self.assertEqual(report["ledger_net"], 30000)
         self.assertEqual(report["unallocated_difference"], 30000)
+
+    def test_cash_settlement_for_open_invoice_waits_for_customer_payment(self):
+        # Customer owes 133.5m; 40m received stays within 42.5m earned margin.
+        result = invoice_cash_settlement(
+            sale=173500000, cost=131000000, mine=40000000, mehr=0)
+        self.assertEqual(result["cash_due_now"], 0)
+        self.assertEqual(result["customer_funded_later"], 131000000)
+
+    def test_cash_settlement_for_paid_invoice_shows_supplier_cash(self):
+        # Customer paid 60m against 15m earned margin: 45m belongs to Mehr.
+        result = invoice_cash_settlement(
+            sale=60000000, cost=45000000, mine=60000000, mehr=0)
+        self.assertEqual(result["cash_due_now"], 45000000)
+        self.assertEqual(result["customer_funded_later"], 0)
+
+    def test_cash_settlement_respects_linked_paid_to_mehr(self):
+        initial = invoice_cash_settlement(
+            sale=150000, cost=110000, mine=60000, mehr=30000)
+        self.assertEqual((initial["cash_due_now"],initial["customer_funded_later"]),
+                         (20000,60000))
+        paid = invoice_cash_settlement(
+            sale=150000, cost=110000, mine=60000, mehr=30000, assigned=20000)
+        self.assertEqual((paid["cash_due_now"],paid["customer_funded_later"]),
+                         (0,60000))
+
+    def test_cash_settlement_purchases_or_drafts_not_current_supplier_cash(self):
+        self.assertEqual(
+            invoice_cash_settlement(150000,110000,60000,0,
+                                    status="draft")["cash_due_now"],0)
+        self.assertEqual(
+            invoice_cash_settlement(150000,110000,60000,0,
+                                    origin="home")["cash_due_now"],0)
 
     def test_invoice_and_mehr_pages_show_separate_content(self):
         from daily_sales_service.app import app  # initialize registered routes first
