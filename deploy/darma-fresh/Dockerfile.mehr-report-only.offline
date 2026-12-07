@@ -4,4 +4,5 @@
 FROM dia-darma-fresh-sister-mehr-base:local
 WORKDIR /app
 COPY daily_sales_service/sister_mehr_invoice_report_v1.py /app/daily_sales_service/sister_mehr_invoice_report_v1.py
+COPY daily_sales_service/sister_invoice_api.py /app/daily_sales_service/sister_invoice_api.py
 COPY tests/test_sister_mehr_compact_report.py /app/tests/test_sister_mehr_compact_report.py
