@@ -40,6 +40,46 @@ def invoice_allocation(sale, cost, mine, mehr, assigned=0, origin="factory",
     return {"claim": claim, "debt": debt, "surplus": surplus}
 
 
+
+def invoice_cash_settlement(sale, cost, mine, mehr, assigned=0,
+                            origin="factory", status="dispatched",
+                            is_void=False):
+    """Read-only customer-funded supplier payment position for ONE invoice.
+
+    The owner's receipts first cover the invoice's full profit. Only money
+    received over that profit is supplier cash already available at the owner.
+    Direct customer receipts at Mehr and invoice-linked supplier payments
+    reduce the eventual supplier amount; the unpaid customer part is future,
+    not current cash to settle. Independent stock purchases are separate.
+    Historical global offsets/unlinked payments cannot be assigned here.
+    """
+    sale, cost, mine, mehr, assigned = map(
+        int, (sale, cost, mine, mehr, assigned))
+    if min(sale, cost, mine, mehr, assigned) < 0:
+        raise ValueError("Negative financial amounts are not valid")
+    if is_void or status != "dispatched":
+        return {"cash_due_now": 0, "customer_funded_later": 0,
+                "supplier_cash_before_settlement": 0}
+    if origin == "home":
+        return {"cash_due_now": 0, "customer_funded_later": 0,
+                "supplier_cash_before_settlement": 0}
+    if origin != "factory":
+        raise ValueError("Unknown invoice origin")
+
+    margin = max(0, sale - cost)
+    supplier_cash = min(cost, max(0, mine - margin))
+    supplier_unpaid = max(0, cost - mehr - assigned)
+    # A linked supplier payment has already covered the owner's available
+    # supplier cash before we consider any future customer collection.
+    current_cash = min(supplier_unpaid, max(0, supplier_cash - assigned))
+    future_cash = max(0, supplier_unpaid - current_cash)
+    return {
+        "cash_due_now": current_cash,
+        "customer_funded_later": future_cash,
+        "supplier_cash_before_settlement": supplier_cash,
+    }
+
+
 def summarize_invoice_report(conn):
     """Read-only list of every invoice and three account cards.
 
@@ -69,6 +109,7 @@ def summarize_invoice_report(conn):
     """)
     entries = []
     claim = debt = surplus = 0
+    cash_due_now = customer_funded_later = 0
     overpaid = []
     draft_cash = []
     for r in rows:
@@ -78,7 +119,12 @@ def summarize_invoice_report(conn):
         p = invoice_allocation(
             sale, v["cost"], mine, mehr, v["assigned"], v["origin"],
             v["status"], bool(v["is_void"]))
+        cash = invoice_cash_settlement(
+            sale, v["cost"], mine, mehr, v["assigned"], v["origin"],
+            v["status"], bool(v["is_void"]))
         item = {
+            "cash_due_now": cash["cash_due_now"],
+            "customer_funded_later": cash["customer_funded_later"],
             "id": int(v["id"]), "name": v["name"], "date": v["invoice_date"], "sale": sale,
             "cost": int(v["cost"]),
             "profit": (sale - int(v["cost"]))
@@ -96,6 +142,8 @@ def summarize_invoice_report(conn):
             claim += p["claim"]
             debt += p["debt"]
             surplus += p["surplus"]
+            cash_due_now += cash["cash_due_now"]
+            customer_funded_later += cash["customer_funded_later"]
             if paid > sale:
                 overpaid.append(item["id"])
             if item["draft"] and paid:
@@ -144,6 +192,8 @@ def summarize_invoice_report(conn):
     return {
         "invoices": entries, "claim": claim, "debt": debt,
         "surplus": surplus, "purchases_due": purchases_due,
+        "cash_due_now_before_unlinked_settlement": cash_due_now,
+        "customer_funded_later": customer_funded_later,
         "offset_total": offset_total, "offset_applied": offset_applied,
         "offset_unapplied": offset_total - offset_applied,
         "invalid_offsets": invalid_offsets,
