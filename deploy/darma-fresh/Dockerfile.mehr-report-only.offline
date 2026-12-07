@@ -1,0 +1,7 @@
+# Preserve the EXACT running sister service image; update only the read-only
+# invoice/Mehr report module and its isolated regression test. Never copy the
+# entire project, web files, static assets, or ledger write paths.
+FROM dia-darma-fresh-sister-mehr-base:local
+WORKDIR /app
+COPY daily_sales_service/sister_mehr_invoice_report_v1.py /app/daily_sales_service/sister_mehr_invoice_report_v1.py
+COPY tests/test_sister_mehr_compact_report.py /app/tests/test_sister_mehr_compact_report.py
