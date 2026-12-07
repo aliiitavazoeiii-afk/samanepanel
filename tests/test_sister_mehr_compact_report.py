@@ -99,6 +99,51 @@ class MehrCompactReportTests(unittest.TestCase):
                 sale=150000, cost=110000, mine=0, mehr=mehr)
             self.assertFalse(result["claim"] and result["debt"])
 
+    def test_posted_offset_reduces_both_account_cards_not_customer_balance(self):
+        # A supplier claim and an independent factory purchase obligation.
+        credit_invoice = create_invoice(
+            self.db, "مشتری اول", "", self.day, "factory",
+            {"کوچک": {"qty": 1, "purchase": 110000, "sale": 150000}},
+            "offset test")
+        dispatch_invoice(self.db, credit_invoice)
+        record_receipt(self.db, credit_invoice, 150000, "mehr", self.day, "credit-150")
+        debt_invoice = create_invoice(
+            self.db, "مشتری دوم", "", self.day, "factory",
+            {"کوچک": {"qty": 1, "purchase": 110000, "sale": 150000}},
+            "debt test")
+        dispatch_invoice(self.db, debt_invoice)
+        before = summarize_invoice_report(self.db)
+        self.assertEqual((before["claim"], before["debt"], before["offset_total"]),
+                         (40000, 110000, 0))
+
+        settlement(self.db, "offset", 40000, self.day, "offset-40")
+        after = summarize_invoice_report(self.db)
+        self.assertEqual((after["claim"], after["debt"], after["offset_applied"]),
+                         (0, 70000, 40000))
+        self.assertEqual(after["ledger_net"], before["ledger_net"])
+        self.assertEqual(after["unallocated_difference"], 0)
+        claim_invoice = next(i for i in after["invoices"] if i["id"] == credit_invoice)
+        self.assertEqual((claim_invoice["claim"], claim_invoice["remaining"]),
+                         (40000, 0))
+
+    def test_partial_offset_reduces_only_recorded_amount(self):
+        one = create_invoice(
+            self.db, "مشتری یک", "", self.day, "factory",
+            {"کوچک": {"qty": 1, "purchase": 110000, "sale": 150000}},
+            "partial offset")
+        dispatch_invoice(self.db, one)
+        record_receipt(self.db, one, 150000, "mehr", self.day, "partial-credit")
+        two = create_invoice(
+            self.db, "مشتری دو", "", self.day, "factory",
+            {"کوچک": {"qty": 1, "purchase": 110000, "sale": 150000}},
+            "partial debt")
+        dispatch_invoice(self.db, two)
+        settlement(self.db, "offset", 15000, self.day, "offset-15")
+        report = summarize_invoice_report(self.db)
+        self.assertEqual((report["claim"], report["debt"], report["offset_applied"]),
+                         (25000, 95000, 15000))
+        self.assertEqual(report["unallocated_difference"], 0)
+
     def test_unposted_factory_advance_is_not_earned_margin_or_purchase_debt(self):
         invoice_id = self.invoice()
         record_receipt(self.db, invoice_id, 30000, "mehr", self.day, "draft-advance")
