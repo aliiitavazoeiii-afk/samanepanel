@@ -189,10 +189,31 @@ def summarize_invoice_report(conn):
     claim -= offset_applied
     debt -= offset_applied
 
+    # Legacy supplier transfers with no document link cannot safely be
+    # assigned to any particular customer's collected cash. Do not silently
+    # reduce the current-cash figure or re-post them to the ledger.
+    unlinked_payments = list(conn.execute("""
+        SELECT l.id, -l.debt_delta AS amount
+        FROM sister_mehr_ledger l
+        LEFT JOIN sister_mehr_settlement_links a
+          ON a.reference=l.reference
+        WHERE l.kind='paid_to_mehr' AND a.reference IS NULL
+        ORDER BY l.id
+    """))
+    unlinked_paid_to_mehr = sum(int(r["amount"]) for r in unlinked_payments)
+    unlinked_payment_ids = [int(r["id"]) for r in unlinked_payments]
+    current_cash_verified = (
+        unlinked_paid_to_mehr == 0 and difference == 0
+        and not invalid_offsets
+    )
+
     return {
         "invoices": entries, "claim": claim, "debt": debt,
         "surplus": surplus, "purchases_due": purchases_due,
         "cash_due_now_before_unlinked_settlement": cash_due_now,
+        "cash_due_now_verified": current_cash_verified,
+        "unlinked_paid_to_mehr": unlinked_paid_to_mehr,
+        "unlinked_payment_ids": unlinked_payment_ids,
         "customer_funded_later": customer_funded_later,
         "offset_total": offset_total, "offset_applied": offset_applied,
         "offset_unapplied": offset_total - offset_applied,
