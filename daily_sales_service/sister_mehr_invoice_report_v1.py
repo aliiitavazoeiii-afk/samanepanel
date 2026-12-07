@@ -9,10 +9,13 @@ def invoice_allocation(sale, cost, mine, mehr, assigned=0, origin="factory",
                        status="dispatched", is_void=False):
     """Return claim, payable and owner's supplier cash without posting entries.
 
-    Customer receipts received by the owner first cover earned invoice margin.
-    Mehr receipts cover remaining margin and then supplier purchase cost.
-    Assigned supplier payments are reflected exactly once. This makes claim
-    and debt visible separately while preserving their difference (the net).
+    Claim and payable are NETTED within each invoice, exactly as the
+    supplier document is: direct receipts at Mehr plus assigned supplier
+    settlements minus factory purchase cost. A single invoice must never
+    simultaneously appear as supplier claim and supplier debt.
+    Owner receipts are independent: the share above earned margin is shown
+    as supplier cash at the owner (not added again to the ledger net).
+    All calculations are read-only and preserve the original ledger net.
     """
     sale, cost, mine, mehr, assigned = map(
         int, (sale, cost, mine, mehr, assigned))
@@ -25,13 +28,13 @@ def invoice_allocation(sale, cost, mine, mehr, assigned=0, origin="factory",
         return {"claim": mehr, "debt": 0, "surplus": 0}
     if origin != "factory":
         raise ValueError("Unknown invoice origin")
+    # This agrees with sister_invoices.mehr_open_items() document balances.
+    # Example: cost 492m, Mehr received 650m => 158m owner claim, zero
+    # supplier debt; do not report 164m claim and an artificial 6m debt.
+    net_at_mehr = mehr + assigned - cost
+    claim = max(0, net_at_mehr)
+    debt = max(0, -net_at_mehr)
     margin = max(0, sale - cost)
-    margin_at_mehr = min(mehr, max(0, margin - min(margin, mine)))
-    supplier_received_at_mehr = mehr - margin_at_mehr
-    debt = max(0, cost - supplier_received_at_mehr - assigned)
-    # Include an actual excess from overpayment, not only earned margin.
-    claim = margin_at_mehr + max(
-        0, supplier_received_at_mehr + assigned - cost)
     owner_supplier_money = min(cost, max(0, mine - margin))
     surplus = max(0, owner_supplier_money - assigned)
     return {"claim": claim, "debt": debt, "surplus": surplus}
