@@ -108,9 +108,45 @@ def summarize_invoice_report(conn):
     debt += purchases_due
     ledger = mehr_balance(conn)
     difference = int(ledger["net"]) - (claim - debt)
+
+    # Every explicit Mehr offset posts equal *negative* debt and credit
+    # changes. The per-invoice display above is intentionally calculated
+    # from purchase/receipt documents, so it remains BEFORE cross-document
+    # offsetting. Reduce BOTH aggregate cards only for actual posted offsets;
+    # doing so leaves the authoritative net ledger balance unchanged.
+    #
+    # Do NOT infer offset amounts from gross cumulative ledger debt/credit:
+    # those contain historical purchases, customer receipts and settlements.
+    # Do NOT consume a posted offset twice or invent an invoice assignment.
+    offset_total = 0
+    invalid_offsets = []
+    for offset in conn.execute(
+        "SELECT id, debt_delta, credit_delta FROM sister_mehr_ledger "
+        "WHERE kind='offset' ORDER BY id"
+    ):
+        debt_delta = int(offset["debt_delta"])
+        credit_delta = int(offset["credit_delta"])
+        if debt_delta == credit_delta and debt_delta < 0:
+            offset_total += -debt_delta
+        else:
+            invalid_offsets.append(int(offset["id"]))
+
+    # If underlying ledger and invoice summaries are not reconciled, show
+    # the untouched document positions and existing reconciliation warning.
+    # This avoids silently masking unassigned historical payments.
+    offset_applied = (
+        min(offset_total, claim, debt)
+        if difference == 0 and not invalid_offsets else 0
+    )
+    claim -= offset_applied
+    debt -= offset_applied
+
     return {
         "invoices": entries, "claim": claim, "debt": debt,
         "surplus": surplus, "purchases_due": purchases_due,
+        "offset_total": offset_total, "offset_applied": offset_applied,
+        "offset_unapplied": offset_total - offset_applied,
+        "invalid_offsets": invalid_offsets,
         "unallocated_difference": difference,
         "overpaid": overpaid, "draft_cash": draft_cash,
         "ledger_net": int(ledger["net"]),
