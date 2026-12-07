@@ -108,31 +108,8 @@ def summarize_invoice_report(conn):
     debt += purchases_due
     ledger = mehr_balance(conn)
     difference = int(ledger["net"]) - (claim - debt)
-    before_offset_claim, before_offset_debt = claim, debt
-
-    # Document rows are already netted by (customer paid to Mehr - purchase
-    # cost). A ledger "offset" can therefore merely formalize a netting that
-    # the document report already includes. Subtracting the SUM of all offset
-    # events here would double-count that intra-invoice netting.
-    #
-    # Only reduce BOTH report positions to the extent that the authoritative,
-    # post-settlement ledger no longer has enough supplier-held customer money
-    # to support the invoice-level claim. This captures cross-document netting,
-    # including a fully offset supplier account (credit=0 -> claim=0), while
-    # preserving the net balance and never guessing which invoice was offset.
-    # If net reconciliation fails, do not attempt an additional reallocation.
-    cross_document_netting = 0
-    if difference == 0 and min(int(ledger["credit"]), int(ledger["debt"])) >= 0:
-        cross_document_netting = min(
-            claim, debt, max(0, claim - int(ledger["credit"])))
-        claim -= cross_document_netting
-        debt -= cross_document_netting
-
     return {
         "invoices": entries, "claim": claim, "debt": debt,
-        "claim_before_global_netting": before_offset_claim,
-        "debt_before_global_netting": before_offset_debt,
-        "cross_document_netting": cross_document_netting,
         "surplus": surplus, "purchases_due": purchases_due,
         "unallocated_difference": difference,
         "overpaid": overpaid, "draft_cash": draft_cash,
