@@ -190,6 +190,31 @@ class MehrCompactReportTests(unittest.TestCase):
             invoice_cash_settlement(150000,110000,60000,0,
                                     origin="home")["cash_due_now"],0)
 
+    def test_independent_purchase_not_in_customer_cash_due(self):
+        from daily_sales_service.sister_invoices import receive_purchase
+        # A factory invoice is open and its owner receipts do not reach profit.
+        invoice_id = self.invoice()
+        dispatch_invoice(self.db, invoice_id)
+        record_receipt(self.db, invoice_id, 30000, "mine", self.day, "owner-30")
+        report = summarize_invoice_report(self.db)
+        self.assertEqual(report["cash_due_now_before_unlinked_settlement"], 0)
+        self.assertEqual(report["customer_funded_later"], 110000)
+
+    def test_unlinked_supplier_cash_payment_makes_cash_due_unverified(self):
+        invoice_id = self.invoice()
+        dispatch_invoice(self.db, invoice_id)
+        record_receipt(self.db, invoice_id, 150000, "mine", self.day, "owner-all")
+        from daily_sales_service.sister_invoices import settlement
+        settlement(self.db, "paid_to_mehr", 20000, self.day, "unlinked-20")
+        report = summarize_invoice_report(self.db)
+        self.assertEqual(report["cash_due_now_before_unlinked_settlement"], 110000)
+        self.assertFalse(report["cash_due_now_verified"])
+        self.assertEqual(report["unlinked_paid_to_mehr"], 20000)
+        from daily_sales_service.app import app
+        from daily_sales_service.sister_invoice_api import supplier
+        html = supplier(conn=self.db).body.decode("utf-8")
+        self.assertIn("نیاز به تطبیق تسویه‌های قبلی", html)
+
     def test_invoice_and_mehr_pages_show_separate_content(self):
         from daily_sales_service.app import app  # initialize registered routes first
         from daily_sales_service.sister_invoice_api import page_invoices, supplier
@@ -202,8 +227,9 @@ class MehrCompactReportTests(unittest.TestCase):
         self.assertIn("مشتری نمونه", html)
         self.assertNotIn("گزارش روزانه", html)
         summary = supplier(conn=self.db).body.decode("utf-8")
-        for label in ("طلب من", "بدهی من", "مازاد نزد من"):
-            self.assertIn(label, summary)
+        self.assertIn("الان از پول مشتری چقدر باید به مه مهر بدهم؟", summary)
+        self.assertIn("جزئیات حساب و خریدهای مستقل", summary)
+        self.assertIn("بدهی خرید کالا برای خودم", summary)
         self.assertNotIn("بهای خرید از مهر</th>", summary)
 
 
