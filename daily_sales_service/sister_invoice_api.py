@@ -386,15 +386,21 @@ def supplier(conn=Depends(conn_dep)):
     """Single compact report; invoice details are listed at /invoices."""
     from .sister_mehr_invoice_report_v1 import summarize_invoice_report
     report=summarize_invoice_report(conn)
-    body='<h1>حساب من و مه مهر</h1><p class="m2-hint">جمع‌بندی حساب، بدون تکرار جدول فاکتورها</p>'
-    body+='<div class="m2-finance-cards">'
-    for title,value,foot in (
-        ("طلب من",report["claim"],"سهم سود من نزد مه مهر"),
-        ("بدهی من",report["debt"],"مانده خرید فاکتورها و خریدهای مستقل"),
-        ("مازاد نزد من",report["surplus"],"سهم مه مهر از پول در حساب من، پیش از تسویه‌های تطبیق‌نیافته")
-    ):
-        body+='<div class="m2-card"><small>'+e(title)+'</small><strong>'+fmt(value)+'</strong><span class="m2-unit">تومان · '+e(foot)+'</span></div>'
-    body+='</div>'
+    body='<h1>حساب من و مه مهر</h1><p class="m2-hint">تسویه فاکتور به فاکتور، فقط از پول وصول‌شده مشتری؛ خرید کالا برای خودم جدا حساب می‌شود.</p>'
+    body+='<section class="m2-card"><h3>الان از پول مشتری چقدر باید به مه مهر بدهم؟</h3>'
+    if report["cash_due_now_verified"]:
+        body+='<strong class="m2-amount">'+fmt(report["cash_due_now_before_unlinked_settlement"])+'</strong><span class="m2-unit"> تومان، براساس دریافتی مشتری و تسویه‌های متصل به هر فاکتور</span>'
+    else:
+        body+='<strong>نیاز به تطبیق تسویه‌های قبلی</strong><p class="m2-hint">مبلغ '+fmt(report["cash_due_now_before_unlinked_settlement"])+' تومان فقط سهم محاسبه‌شده از دریافتی مشتری‌ها، پیش از تطبیق پرداخت‌های بدون اتصال به فاکتور است؛ آن را بدهی قطعی حساب نکن.</p>'
+    body+='</section>'
+    body+='<details class="m2-card"><summary><strong>جزئیات حساب و خریدهای مستقل</strong></summary>'
+    body+='<p>بدهی خرید کالا برای خودم (مستقل از فاکتور مشتری): <strong>'+fmt(report["purchases_due"])+' تومان</strong></p>'
+    body+='<p>سهم مه مهر از مبالغی که مشتری هنوز پرداخت نکرده: <strong>'+fmt(report["customer_funded_later"])+' تومان</strong> (قابل تسویه از پول وصول‌نشده نیست)</p>'
+    body+='<p>طلب تسویه‌نشده من نزد مه مهر: <strong>'+fmt(report["claim"])+' تومان</strong></p>'
+    body+='<p>بدهی خالص کل دفتر مه مهر (شامل تعهدهای باز): <strong>'+fmt(max(0,-report["ledger_net"]))+' تومان</strong></p>'
+    if report["unlinked_paid_to_mehr"]:
+        body+='<p>پرداخت‌های ثبت‌شده به مه مهر که به فاکتور یا خرید وصل نیستند: <strong>'+fmt(report["unlinked_paid_to_mehr"])+' تومان</strong>؛ برای عدد دقیق قابل پرداخت باید تخصیص آن‌ها مشخص شود.</p>'
+    body+='</details>'
     if report["unallocated_difference"]:
         body+='<div class="m2-msg">هشدار تطبیق: اختلاف دفتر کل و تخصیص سندها '+fmt(abs(report["unallocated_difference"]))+' تومان است. مانده قطعی تا بررسی تسویه‌های تخصیص‌نیافته مشخص نیست؛ سندی خودکار تغییر نمی‌کند.</div>'
     body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices">دیدن همه فاکتورها و جزئیات</a><a href="'+ROOT+'/purchases">خرید کالا</a></div>'
