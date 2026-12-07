@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from daily_sales_service.engine import init_db
-from daily_sales_service.sister_invoices import create_invoice, dispatch_invoice, record_receipt
+from daily_sales_service.sister_invoices import create_invoice, dispatch_invoice, record_receipt, settlement
 from daily_sales_service.sister_mehr_invoice_report_v1 import invoice_allocation, summarize_invoice_report
 from daily_sales_service.effective_costs import today
 
@@ -52,6 +52,50 @@ class MehrCompactReportTests(unittest.TestCase):
                  self.db.execute("SELECT COUNT(*) FROM sister_invoice_receipts").fetchone()[0])
         self.assertEqual(before, after)
         self.assertEqual(report["unallocated_difference"], 0)
+
+    def test_factory_receipts_and_targeted_supplier_settlement_reconcile(self):
+        invoice_id = self.invoice()
+        dispatch_invoice(self.db, invoice_id)
+        record_receipt(self.db, invoice_id, 60000, "mine", self.day, "cash-60")
+        record_receipt(self.db, invoice_id, 30000, "mehr", self.day, "mehr-30")
+        before = summarize_invoice_report(self.db)
+        item = next(x for x in before["invoices"] if x["id"] == invoice_id)
+        self.assertEqual((item["remaining"], item["claim"], item["debt"], item["surplus"]),
+                         (60000, 0, 80000, 20000))
+        self.assertEqual(before["unallocated_difference"], 0)
+
+        settlement(self.db, "paid_to_mehr", 20000, self.day, "pay-to-mehr-20",
+                   target="invoice:" + str(invoice_id))
+        after = summarize_invoice_report(self.db)
+        item = next(x for x in after["invoices"] if x["id"] == invoice_id)
+        self.assertEqual((item["remaining"], item["claim"], item["debt"], item["surplus"]),
+                         (60000, 0, 60000, 0))
+        self.assertEqual(after["unallocated_difference"], 0)
+
+    def test_factory_profit_at_mehr_reconciles_with_source_ledger(self):
+        invoice_id = self.invoice()
+        dispatch_invoice(self.db, invoice_id)
+        record_receipt(self.db, invoice_id, 60000, "mehr", self.day, "mehr-only-60")
+        report = summarize_invoice_report(self.db)
+        item = next(x for x in report["invoices"] if x["id"] == invoice_id)
+        self.assertEqual((item["claim"], item["debt"], item["surplus"]),
+                         (40000, 90000, 0))
+        self.assertEqual(report["ledger_net"], -50000)
+        self.assertEqual(report["unallocated_difference"], 0)
+
+    def test_unposted_factory_advance_is_not_earned_margin_or_purchase_debt(self):
+        invoice_id = self.invoice()
+        record_receipt(self.db, invoice_id, 30000, "mehr", self.day, "draft-advance")
+        report = summarize_invoice_report(self.db)
+        item = next(x for x in report["invoices"] if x["id"] == invoice_id)
+        self.assertTrue(item["draft"])
+        self.assertEqual((item["profit"], item["claim"], item["debt"], item["surplus"]),
+                         (None, 0, 0, 0))
+        self.assertIn(invoice_id, report["draft_cash"])
+        # The existing ledger records draft customer cash. It is not
+        # misclassified as earned margin while the invoice is still a draft.
+        self.assertEqual(report["ledger_net"], 30000)
+        self.assertEqual(report["unallocated_difference"], 30000)
 
     def test_invoice_and_mehr_pages_show_separate_content(self):
         from daily_sales_service.app import app  # initialize registered routes first
