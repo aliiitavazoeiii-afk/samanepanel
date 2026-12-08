@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Minimal, read-only Mehr report fix: update exactly one Python report module.
+# Scoped Mehr settlement UI: update only the read-only report and account page modules.
 # Never rebuild Django, touch web, migrate databases or post finance entries.
 set -Eeuo pipefail
 umask 077
@@ -83,7 +83,7 @@ docker run --rm --network none --read-only --tmpfs /tmp \
  --entrypoint python "$CANDIDATE" \
  -m unittest discover -s /app/tests -p test_sister_mehr_compact_report.py -v
 
-echo "Confirm that only the report module changed from the running sister image."
+echo "Confirm invoice accounting report code is installed in the candidate image."
 docker run --rm --network none --read-only --entrypoint python "$CANDIDATE" -c \
  'from daily_sales_service.sister_mehr_invoice_report_v1 import invoice_allocation; assert invoice_allocation(656000000,492000000,0,650000000)=={"claim":158000000,"debt":0,"surplus":0}; print("MEHR_ALLOCATION_FIX_OK")'
 
@@ -92,7 +92,7 @@ docker image tag "$CANDIDATE" dia-darma-fresh-sister-digikala:latest
 ACTIVE=1
 docker compose -f "$COMPOSE" up -d --force-recreate --no-build --no-deps sister-digikala
 
-echo "Read-only live reconciliation, including exact expected net and surplus."
+echo "Read-only live reconciliation, including cash-settlement allocation warnings."
 docker compose -f "$COMPOSE" exec -T sister-digikala python - <<'PY'
 import os,time,base64,json,datetime,sqlite3,urllib.request
 from daily_sales_service.sister_mehr_invoice_report_v1 import summarize_invoice_report
@@ -120,6 +120,11 @@ print("SCOPED_REPORT_LIVE_OK",
       "invoices",len(r["invoices"]),"claim",r["claim"],
       "debt",r["debt"],"surplus",r["surplus"],
       "net",r["ledger_net"])
+print("CASH_SETTLEMENT_POSITION",
+      "provisional",r["cash_due_now_before_unlinked_settlement"],
+      "verified",r["cash_due_now_verified"],
+      "unlinked_supplier_payments",r["unlinked_paid_to_mehr"],
+      "pending_customer_share",r["customer_funded_later"])
 c.close()
 
 user=os.environ.get("SALES_ADMIN_USER","bridge")
@@ -135,6 +140,9 @@ for route in ["/invoices","/invoices/mehr",
         if "/api/" in route:
             payload=json.load(res)
             assert "total" in payload and "days" in payload
+        elif route == "/invoices/mehr":
+            html=res.read().decode("utf-8")
+            assert "الان از پول مشتری چقدر باید به مه مهر بدهم؟" in html
     print("SISTER_ROUTE_OK",route)
 PY
 echo "MEHR_REPORT_ONLY_INSTALLED source=$(git rev-parse --short HEAD) backups=$STAMP"
