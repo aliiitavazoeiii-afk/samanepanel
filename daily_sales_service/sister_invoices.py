@@ -807,11 +807,15 @@ def edit_invoice(conn,invoice_id,customer_name,phone,invoice_date,lines,notes,
                 JOIN sister_mehr_ledger l ON l.reference=a.reference
                 WHERE a.target_type='invoice' AND a.target_id=? AND l.kind='paid_to_mehr'""",
                 (iid,)).fetchone()[0])
-            # Existing document surpluses at Mehr are legitimate receivables.
-            # Editing the date, name, notes or sale must not revalidate unchanged
-            # purchase cost as if a new settlement were being posted.
-            if new_cost!=old_cost and new_cost<customer_to_mehr+linked:
-                raise ImportErrorDetail("بهای خرید جدید از مجموع واریزی مشتری نزد مهر و تسویه‌های این فاکتور کمتر می‌شود.")
+            # Mehr may already hold more customer cash than the old purchase
+            # cost, creating a genuine receivable for the owner. Increasing
+            # invoice quantity/cost must be allowed even if the new purchase
+            # cost remains below those already received amounts: the added
+            # purchase obligation simply reduces that receivable. Preserve
+            # earlier receipts and linked settlements without reposting them.
+            # Guard only cost reductions that undercut already assigned money.
+            if new_cost < old_cost and new_cost < customer_to_mehr+linked:
+                raise ImportErrorDetail("کاهش بهای خرید این فاکتور از مبلغ واریزی مشتری نزد مهر و تسویه‌های متصل کمتر می‌شود؛ اصلاح تسویه‌ها لازم است.")
             if mehr_balance(conn)["debt"]+new_cost-old_cost<0:
                 raise ImportErrorDetail("به‌خاطر تهاترهای قبلی، بدهی مهر برای این اصلاح کافی نیست.")
         conn.execute("""INSERT INTO sister_invoice_customers(name,phone,created_at)
