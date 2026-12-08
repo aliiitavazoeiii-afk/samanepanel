@@ -78,21 +78,39 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
     body='<h1>صندوق و سرمایه کسب‌وکارها</h1>'
     body+='<p class="m2-hint">نمای یکپارچه چهار کسب‌وکار؛ اعداد صندوق تا امروز، فروش و سود از ابتدای ثبت در همین پنل. بازه‌های تکراری ماهانه اینجا نمایش داده نمی‌شوند.</p>'
     body+='<section class="m2-card m2-finance-section" id="unified-cashbox"><h2>صندوق‌های چهار کسب‌وکار</h2>'
-    body+='<p class="m2-hint">خالص گردش ثبت‌شده = واریزی ثبت‌شده منهای خروجی ثبت‌شده. این عدد به‌تنهایی موجودی واقعی یا سود نیست. تا مانده افتتاحیه و ذخیره تعهدات تعیین نشود، مبلغ قابل برداشت قطعی نمایش نمی‌دهیم.</p>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>دریافتی ثبت‌شده</th><th>پرداختی ثبت‌شده</th><th>خالص گردش ثبت‌شده</th><th>موجودی صندوق</th><th>قابل برداشت</th><th>سود فروش پس از هزینه‌های ثبت‌شده</th></tr></thead><tbody>'
+    body+='<p class="m2-hint">سؤال اصلی: الان در هر صندوق چقدر پول داریم و چه مقدار از آن با رعایت ذخیره تعهدات قابل برداشت است؟ فروش، طلب پلتفرم و سود حسابداری را با پول نقد اشتباه نکن.</p>'
+    body+='<div class="m2-finance-cards" id="four-business-cashbox-cards">'
     for row in view["boxes"]:
-        opening=fmt(row["cash_toman"]) if row["cash_toman"] is not None else "نامشخص؛ مانده افتتاحیه ثبت نشده"
-        available=fmt(row["available_toman"]) if row["available_toman"] is not None else "نامشخص؛ نیازمند مانده و ذخیره"
-        profit=fmt(row["profit_after_known_expenses"]) if row["profit_after_known_expenses"] is not None else "نامشخص؛ بهای کالا ناقص"
-        body+=('<tr><th>'+e(row["label"])+'</th><td>'+fmt(row["inflow"])+'</td><td>'+fmt(row["outflow"])+'</td>'
-               +'<td><strong>'+fmt(row["net_recorded_cash_flow"])+'</strong></td>'
-               +'<td>'+opening+'</td><td><strong>'+available+'</strong></td>'
-               +'<td>'+profit+'</td></tr>')
+        cash=fmt(row["cash_toman"]) if row["cash_toman"] is not None else "هنوز مشخص نیست"
+        available=fmt(row["available_toman"]) if row["available_toman"] is not None else "هنوز قابل تأیید نیست"
+        body+='<div class="m2-card m2-finance-tile">'
+        body+='<h3>'+e(row["label"])+'</h3>'
+        body+='<small>موجودی صندوق از گردش واقعی ثبت‌شده</small>'
+        body+='<strong class="m2-finance-value">'+cash+'</strong>'
+        body+='<p class="m2-hint">قابل برداشت بر اساس ذخیره تعهدات ثبت‌شده</p>'
+        body+='<strong class="m2-finance-value">'+available+'</strong>'
+        if row["cash_toman"] is None:
+            body+='<p class="m2-hint">برای محاسبه، مانده واقعی شروع دوره این صندوق ثبت نشده است.</p>'
+        elif row["available_toman"] is None:
+            body+='<p class="m2-hint">ذخیره بدهی‌ها و سرمایه در گردش این صندوق هنوز تعیین نشده است.</p>'
+        body+='</div>'
+    body+='</div>'
+    body+='<p class="m2-hint">«قابل برداشت» فقط برآورد بر اساس مانده و ذخیره ثبت‌شده است؛ تا تطبیق واریزی‌ها، پرداخت‌ها و تعهدات ناقص، سود نقدی قطعی نیست.</p>'
+    body+='<p><a class="m2-btn" href="'+ROOT+'/finance/business-cash">تطبیق مانده صندوق‌ها و ذخیره تعهدات</a></p>'
+    body+='<details class="m2-card"><summary><strong>جزئیات فروش، سود محاسبه‌شده و گردش هر صندوق</strong></summary>'
+    body+='<p class="m2-hint">خالص گردش ثبت‌شده = واریزی ثبت‌شده منهای خروجی ثبت‌شده؛ این عدد موجودی صندوق یا سود قابل برداشت نیست.</p>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>فروش ثبت‌شده</th><th>دریافتی ثبت‌شده</th><th>پرداختی ثبت‌شده</th><th>خالص گردش ثبت‌شده</th><th>سود پس از هزینه‌های معلوم</th></tr></thead><tbody>'
+    for row in view["boxes"]:
+        profit=(fmt(row["profit_after_known_expenses"])
+                if row["profit_after_known_expenses"] is not None and not row["unknown_cost_lines"]
+                else "نامشخص؛ بهای کالا/هزینه‌ها نیازمند بررسی")
+        body+=('<tr><th>'+e(row["label"])+'</th><td>'+fmt(row["gross_sales"])+'</td>'
+               +'<td>'+fmt(row["inflow"])+'</td><td>'+fmt(row["outflow"])+'</td>'
+               +'<td>'+fmt(row["net_recorded_cash_flow"])+'</td><td>'+profit+'</td></tr>')
     body+='</tbody></table></div>'
-    body+='<p class="m2-hint">سود حاصل فروش منهای بهای کالا و کارمزد و هزینه‌های عملیاتی تخصیص‌یافته است؛ لزوماً نقدشده نیست. «قابل برداشت» فقط از صندوق دارای مانده افتتاحیه و ذخیره تعهدات محاسبه می‌شود.</p>'
-    body+='<p><a class="m2-btn" href="'+ROOT+'/finance/business-cash">تعیین مانده افتتاحیه و ذخیره هر صندوق</a></p></section>'
+    body+='<p class="m2-hint">سود فروش بر اساس بهای کالا، کارمزد و هزینه‌های ثبت‌شده حساب می‌شود؛ با مانده صندوق یا مبلغ قابل برداشت یکی نیست.</p></details></section>'
     m=view["mehr"]
-    body+='<section class="m2-card m2-finance-section"><h3>حساب مهر و تعهدات نقدی</h3>'
+    body+='<details class="m2-card m2-finance-section"><summary style="cursor:pointer;font-weight:800">حساب مهر و تعهدات نقدی</summary>'
     body+='<div class="m2-finance-cards">'
     for label,val,desc in [
        ("بدهی خالص من به مهر",m["net_payable"],"بعد از تهاتر؛ از پول صندوق دوباره کسر نشده"),
@@ -104,7 +122,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
         body+=('<div class="m2-card m2-finance-tile"><small>'+e(label)+'</small>'
              +'<strong class="m2-finance-value">'+fmt(val)+'</strong>'
              +'<span class="m2-unit">تومان · '+e(desc)+'</span></div>')
-    body+='</div><p class="m2-hint">مبالغ سهم مهر، طلب فاکتوری و بدهی خالص همپوشانی دارند و نباید از هم کم یا به هم اضافه شوند. تسویه‌های قدیمی هنوز برای همه فاکتورها تطبیق داده نشده‌اند.</p></section>'
+    body+='</div><p class="m2-hint">مبالغ سهم مهر، طلب فاکتوری و بدهی خالص همپوشانی دارند و نباید از هم کم یا به هم اضافه شوند. تسویه‌های قدیمی هنوز برای همه فاکتورها تطبیق داده نشده‌اند.</p></details>'
     missing=view["unallocated_cash"]
     if missing["receipts_count"] or missing["outgoings_count"]:
         body+='<div class="m2-msg">دریافت‌های تخصیص‌نیافته: '+fmt(missing["receipts_toman"])+' تومان ('+fmt(missing["receipts_count"])+' سند)؛ پرداخت‌های تخصیص‌نیافته: '+fmt(missing["outgoings_toman"])+' تومان ('+fmt(missing["outgoings_count"])+' سند). تا انتساب مستند، در هیچ صندوقی حساب نمی‌شوند.</div>'
