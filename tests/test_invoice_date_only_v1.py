@@ -62,16 +62,16 @@ class DateOnlyInvoiceTests(unittest.TestCase):
   self.assertEqual((ledger_before["debt"],ledger_before["credit"]),(583000,587000))
   self.assertEqual(len(receipts),2)
   edit_invoice(self.db,i,"سجاد","",before["invoice_date"],{
-   "بزرگ":{"qty":11,"purchase":58300,"sale":78700}
+   "بزرگ":{"qty":11,"purchase":53100,"sale":78700}
   },"",before["version"],"quantity-plus-one")
   after,new_lines,new_receipts=invoice_detail(self.db,i)
   self.assertEqual(new_lines[0]["qty"],11)
   self.assertEqual(after["version"],before["version"]+1)
   self.assertEqual(new_receipts,receipts)
-  self.assertEqual(mehr_balance(self.db)["debt"],ledger_before["debt"]+58300)
+  self.assertEqual(mehr_balance(self.db)["debt"],ledger_before["debt"]+1100)
   self.assertEqual(mehr_balance(self.db)["credit"],ledger_before["credit"])
   self.assertEqual(len(invoice_audit(self.db,i)),1)
-  self.assertEqual(mehr_open_items(self.db)[0]["remaining"],54300)
+  self.assertEqual(mehr_open_items(self.db)[0]["remaining"],0)
 
  def test_reduced_cost_under_prior_mehr_credit_is_still_rejected_atomically(self):
   i=self.make_overcredited()
