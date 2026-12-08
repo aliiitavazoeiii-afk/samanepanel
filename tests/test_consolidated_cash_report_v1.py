@@ -52,6 +52,25 @@ class ConsolidatedCashReportTests(unittest.TestCase):
         self.assertEqual(sum(r["net_recorded_cash_flow"] for r in before["boxes"]),
                          sum(r["net_recorded_cash_flow"] for r in after["boxes"]))
 
+    def test_capital_report_prioritizes_real_cash_and_collapses_accounting_detail(self):
+        from daily_sales_service.capital_api import capital_report
+        html=capital_report(conn=self.conn).body.decode("utf-8")
+        self.assertIn("four-business-cashbox-cards",html)
+        self.assertIn("موجودی صندوق از گردش واقعی ثبت‌شده",html)
+        self.assertIn("هنوز قابل تأیید نیست",html)
+        self.assertIn("جزئیات فروش، سود محاسبه‌شده و گردش هر صندوق",html)
+        self.assertIn("حساب مهر و تعهدات نقدی</summary>",html)
+        self.assertNotIn("قابل برداشت</th>",html)
+
+    def test_capital_report_only_shows_known_available_after_explicit_reserve(self):
+        from daily_sales_service.capital_api import capital_report
+        set_business_opening(self.conn,"dia","2026-11-25",500000,150000,
+                             "report-actual-opening")
+        html=capital_report(conn=self.conn).body.decode("utf-8")
+        self.assertIn("350,000",html)
+        self.assertIn("500,000",html)
+        self.assertIn("هنوز قابل تأیید نیست",html)
+
     def test_unallocated_receipts_not_fabricated_into_cashboxes(self):
         party=self.conn.execute("SELECT id FROM sister_finance_parties WHERE code='digikala'").fetchone()[0]
         self.conn.execute("""INSERT INTO sister_unallocated_receipts
