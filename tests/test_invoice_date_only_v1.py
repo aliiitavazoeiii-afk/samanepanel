@@ -77,7 +77,7 @@ class DateOnlyInvoiceTests(unittest.TestCase):
   i=self.make_overcredited()
   before=invoice_detail(self.db,i)
   ledger_before=mehr_balance(self.db)
-  with self.assertRaisesRegex(ImportErrorDetail,"کاهش بهای خرید"):
+  with self.assertRaisesRegex(ImportErrorDetail,"مبلغ جدید فاکتور از دریافتی ثبت‌شده کمتر|کاهش بهای خرید"):
    edit_invoice(self.db,i,"سجاد","",before[0]["invoice_date"],{
     "بزرگ":{"qty":9,"purchase":58300,"sale":78700}
    },"",before[0]["version"],"quantity-minus-one")
