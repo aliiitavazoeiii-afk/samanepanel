@@ -54,6 +54,36 @@ class DateOnlyInvoiceTests(unittest.TestCase):
   self.assertEqual(invoice_detail(self.db,i)[0]["invoice_date"],"2026-10-10")
   self.assertEqual(mehr_balance(self.db)["net"],4000)
 
+ def test_increasing_quantity_after_mehr_overcredit_preserves_all_receipts(self):
+  from daily_sales_service.sister_invoices import invoice_audit
+  i=self.make_overcredited()
+  before,lines,receipts=invoice_detail(self.db,i)
+  ledger_before=mehr_balance(self.db)
+  self.assertEqual((ledger_before["debt"],ledger_before["credit"]),(583000,587000))
+  self.assertEqual(len(receipts),2)
+  edit_invoice(self.db,i,"سجاد","",before["invoice_date"],{
+   "بزرگ":{"qty":11,"purchase":58300,"sale":78700}
+  },"",before["version"],"quantity-plus-one")
+  after,new_lines,new_receipts=invoice_detail(self.db,i)
+  self.assertEqual(new_lines[0]["qty"],11)
+  self.assertEqual(after["version"],before["version"]+1)
+  self.assertEqual(new_receipts,receipts)
+  self.assertEqual(mehr_balance(self.db)["debt"],ledger_before["debt"]+58300)
+  self.assertEqual(mehr_balance(self.db)["credit"],ledger_before["credit"])
+  self.assertEqual(len(invoice_audit(self.db,i)),1)
+  self.assertEqual(mehr_open_items(self.db)[0]["remaining"],54300)
+
+ def test_reduced_cost_under_prior_mehr_credit_is_still_rejected_atomically(self):
+  i=self.make_overcredited()
+  before=invoice_detail(self.db,i)
+  ledger_before=mehr_balance(self.db)
+  with self.assertRaisesRegex(ImportErrorDetail,"کاهش بهای خرید"):
+   edit_invoice(self.db,i,"سجاد","",before[0]["invoice_date"],{
+    "بزرگ":{"qty":9,"purchase":58300,"sale":78700}
+   },"",before[0]["version"],"quantity-minus-one")
+  self.assertEqual(invoice_detail(self.db,i),before)
+  self.assertEqual(mehr_balance(self.db),ledger_before)
+
  def test_new_date_form_and_no_duplicate_date(self):
   i=self.make_overcredited()
   html=edit_form(invoice_id=i,conn=self.db).body.decode()
