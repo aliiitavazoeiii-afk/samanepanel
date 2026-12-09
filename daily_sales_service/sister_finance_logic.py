@@ -445,13 +445,19 @@ def invoice_claims(conn):
       WHERE i.is_void=0 AND NOT EXISTS (
         SELECT 1 FROM sister_mold_daily_orders d WHERE d.invoice_id=i.id
       )""")
-    owed=advances=0
+    owed=advances=overpayments=0
     for r in items:
         if r["status"]=="dispatched":
-            owed+=int(r["gross"])-int(r["paid"])
+            difference=int(r["gross"])-int(r["paid"])
+            owed+=max(0,difference)
+            overpayments+=max(0,-difference)
         else:
             advances+=int(r["paid"])
-    return {"customer_receivable":owed,"customer_advances":advances}
+    # Excess customer receipts are a separate customer credit,
+    # not negative receivables or additional earned profit.
+    return {"customer_receivable":owed,
+            "customer_advances":advances,
+            "customer_overpayments":overpayments}
 
 
 def overview(conn):
@@ -472,13 +478,14 @@ def overview(conn):
     return {"platforms":by_platform,"accounts":cash,
             "invoice_receivable":claims["customer_receivable"],
             "customer_advances":claims["customer_advances"],
+            "customer_overpayments":claims["customer_overpayments"],
             "mehr_receivable":mehr["credit"],
             "mehr_payable":mehr["debt"],
             "mehr_net_receivable":mehr_net_receivable,
             "mehr_net_payable":mehr_net_payable,
             "supplier_payable":other_suppliers,
             "total_receivables_including_mehr":total_due+claims["customer_receivable"]+mehr_net_receivable,
-            "total_liabilities_recorded":mehr_net_payable+other_suppliers+claims["customer_advances"],
+            "total_liabilities_recorded":mehr_net_payable+other_suppliers+claims["customer_advances"]+claims["customer_overpayments"],
             "total_receivable":total_due,
             "cash_balance":sum(x["balance"] for x in cash),
             "sales":{k:v for k,v in all_sales.items() if k!="lines"},
