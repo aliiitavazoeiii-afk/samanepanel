@@ -431,13 +431,20 @@ def platform_balances(conn):
     return balances
 
 def invoice_claims(conn):
-    """Outstanding confirmed invoices and unearned advances on draft invoices."""
+    """Only manually entered invoices become manual customer receivables.
+
+    Older daily mold sales are reconciled in their own history, never
+    automatically transformed into new receipts or fabricated settlements.
+    """
     items=conn.execute("""SELECT i.status,
       COALESCE((SELECT SUM(l.qty*l.sale_unit) FROM sister_invoice_lines l
          WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman AS gross,
       COALESCE((SELECT SUM(p.amount) FROM sister_invoice_receipts p
          WHERE p.invoice_id=i.id),0) AS paid
-      FROM sister_invoices i WHERE i.is_void=0""")
+      FROM sister_invoices i
+      WHERE i.is_void=0 AND NOT EXISTS (
+        SELECT 1 FROM sister_mold_daily_orders d WHERE d.invoice_id=i.id
+      )""")
     owed=advances=0
     for r in items:
         if r["status"]=="dispatched":
