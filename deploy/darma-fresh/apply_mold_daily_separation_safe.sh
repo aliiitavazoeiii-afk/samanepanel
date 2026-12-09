@@ -85,10 +85,14 @@ docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CA
 
 echo "Rendering ALL affected pages against a read-only production SNAPSHOT before deployment."
 # This uses the already copied SQLite backup. No production volume is mounted.
-docker run --rm -i --network none --read-only --tmpfs /tmp \
+# The source backup is private (umask 077). Run this ONE disposable
+# read-only preflight container as root to read that backup without chmod,
+# copying it into an image, or mounting the live database.
+docker run --rm -i --user 0:0 --network none --read-only --tmpfs /tmp \
  --mount "type=bind,src=$PWD/$SQL,dst=/backup/sales.sqlite3,readonly" \
  --entrypoint python "$CANDIDATE" - <<'PY'
 import sqlite3
+from pathlib import Path
 from daily_sales_service.app import app
 from daily_sales_service.sister_invoice_api import page_invoices,supplier
 from daily_sales_service.sister_finance_api import open_invoice_balances
@@ -96,7 +100,13 @@ from daily_sales_service.mold_daily_ui_v1 import daily_mold_page
 from daily_sales_service.sister_invoices import mehr_balance
 from daily_sales_service.sister_finance_logic import invoice_claims
 
-c=sqlite3.connect("file:/backup/sales.sqlite3?mode=ro",uri=True)
+snapshot=Path("/backup/sales.sqlite3")
+assert snapshot.is_file(), "SNAPSHOT_MOUNT_NOT_VISIBLE"
+with snapshot.open("rb") as source:
+    assert source.read(16)==b"SQLite format 3\\x00", "SNAPSHOT_HEADER_INVALID"
+print("SNAPSHOT_PRIVATE_BIND_READ_OK")
+# immutable=1 avoids SQLite seeking journal/WAL writes on this frozen copy.
+c=sqlite3.connect("file:/backup/sales.sqlite3?mode=ro&immutable=1",uri=True)
 c.row_factory=sqlite3.Row
 assert c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 for title,view in [
