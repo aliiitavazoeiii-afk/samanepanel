@@ -40,6 +40,23 @@ test -s "$SQL"
 dc exec -T sister-digikala python -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); assert c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"; c.close()' "$TMP"
 dc exec -T sister-digikala python -c 'import os,sys; os.remove(sys.argv[1])' "$TMP"
 echo "BACKUPS_OK $STAMP"
+# Persistent financial source rows must not change as a side effect of a
+# presentation/de-duplication deployment. Capture before/after control totals.
+LEDGER_BEFORE="$(dc exec -T sister-digikala python - <<'PY'
+import sqlite3
+c=sqlite3.connect("file:/data/sales.sqlite3?mode=ro",uri=True)
+print("|".join(str(c.execute(q).fetchone()[0]) for q in (
+ "SELECT COALESCE(SUM(debt_delta-credit_delta),0) FROM sister_mehr_ledger",
+ "SELECT COUNT(*) FROM sister_mehr_ledger",
+ "SELECT COUNT(*) FROM sister_invoices",
+ "SELECT COUNT(*) FROM sister_invoice_receipts",
+ "SELECT COUNT(*) FROM sister_mold_daily_orders",
+ "SELECT COUNT(*) FROM master_stock_events"
+)))
+c.close()
+PY
+)"
+echo "SOURCE_CONTROL_TOTALS_BEFORE=$LEDGER_BEFORE"
 git fetch origin dia-darma-fresh
 git merge --ff-only origin/dia-darma-fresh
 FILES=(daily_sales_service/mold_daily_orders_v1.py daily_sales_service/mold_daily_ui_v1.py daily_sales_service/sister_invoice_api.py daily_sales_service/sister_mehr_invoice_report_v1.py daily_sales_service/sister_invoices.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py)
@@ -132,6 +149,25 @@ for route in ["/invoices","/platforms/mold/sales","/invoices/mehr","/api/sales-o
    time.sleep(2)
  print("ROUTE_OK",route)
 PY
+LEDGER_AFTER="$(dc exec -T sister-digikala python - <<'PY'
+import sqlite3
+c=sqlite3.connect("file:/data/sales.sqlite3?mode=ro",uri=True)
+print("|".join(str(c.execute(q).fetchone()[0]) for q in (
+ "SELECT COALESCE(SUM(debt_delta-credit_delta),0) FROM sister_mehr_ledger",
+ "SELECT COUNT(*) FROM sister_mehr_ledger",
+ "SELECT COUNT(*) FROM sister_invoices",
+ "SELECT COUNT(*) FROM sister_invoice_receipts",
+ "SELECT COUNT(*) FROM sister_mold_daily_orders",
+ "SELECT COUNT(*) FROM master_stock_events"
+)))
+c.close()
+PY
+)"
+echo "SOURCE_CONTROL_TOTALS_AFTER=$LEDGER_AFTER"
+test "$LEDGER_BEFORE" = "$LEDGER_AFTER" || {
+ echo "STOP: source financial rows changed during deploy; rolling back image, not data" >&2
+ false
+}
 ACTIVE=0
 trap - ERR
 echo "MOLD_DAILY_SEPARATION_INSTALLED source=$(git rev-parse --short HEAD) backup=$STAMP"
