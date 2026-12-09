@@ -44,7 +44,7 @@ def page_invoices(conn,query=""):
     body+='<form method="get" action="'+ROOT+'/invoices" class="m2-filters"><label>جست‌وجوی مشتری</label><input name="q" value="'+e(query)+'" placeholder="نام مشتری"><button class="m2-btn">جست‌وجو</button></form>'
     body+='<section class="m2-card"><h3>فاکتورهای ثبت‌شده</h3>'
     body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr>'
-    for heading in ("فاکتور","تاریخ","مبدأ / وضعیت","مبلغ فروش","سود","واریزی به من","واریزی به مه مهر","مانده مشتری","طلب من از مه مهر","بدهی من به مه مهر","مازاد نزد من"):
+    for heading in ("فاکتور","تاریخ","مبدأ / وضعیت","مبلغ فروش","سود","واریزی به من","واریزی به مه مهر","مانده مشتری","اضافه‌دریافت مشتری","طلب من از مه مهر","بدهی من به مه مهر","مازاد نزد من"):
         body+='<th>'+heading+'</th>'
     body+='</tr></thead><tbody>'
     for inv in rows:
@@ -56,8 +56,9 @@ def page_invoices(conn,query=""):
         body+='<td>'+fmt(inv["sale"])+'</td><td>'+("—" if inv["profit"] is None else fmt(inv["profit"]))+'</td>'
         body+='<td>'+fmt(inv["mine"])+'</td><td>'+fmt(inv["mehr"])+'</td>'
         body+='<td>'+("—" if remaining is None else '<strong style="color:'+("#22a060" if remaining==0 else "#f0a15a")+'">'+fmt(remaining)+'</strong>')+'</td>'
+        body+='<td>'+fmt(inv["customer_overpayment"])+'</td>'
         body+='<td>'+fmt(inv["claim"])+'</td><td>'+fmt(inv["debt"])+'</td><td>'+fmt(inv["surplus"])+'</td></tr>'
-    if not rows:body+='<tr><td colspan="11">فاکتوری پیدا نشد.</td></tr>'
+    if not rows:body+='<tr><td colspan="12">فاکتوری پیدا نشد.</td></tr>'
     body+='</tbody></table></div></section>'
     body+='<p class="m2-hint">برای جزئیات، تاریخچه پرداخت‌ها و ویرایش دریافت روی نام فاکتور کلیک کن.</p>'
     return page_with_style("فاکتور مشتریان",body)
@@ -252,7 +253,8 @@ def new_invoice(conn=Depends(conn_dep)):
     sum+=number("shipping_charge");
     var amount=number("initial_amount");
     total.textContent=fmt(sum);profit.textContent=fmt(sum-cost);paid.textContent=fmt(amount);balance.textContent=fmt(sum-amount);
-    form.elements["initial_amount"].max=String(sum);
+    // A verified customer deposit can exceed the corrected sale total.
+    // Preserve the difference as customer credit; do not cap receipts.
     var home=form.elements["origin"].value==="home";
     form.querySelectorAll(".invoice-sku-ambiguous").forEach(function(x){x.style.display=home?"":"none";});
     document.getElementById("invoice-check-date-wrap").style.display=form.elements["destination"].value==="check_mehr"?"":"none";
@@ -262,7 +264,7 @@ def new_invoice(conn=Depends(conn_dep)):
     var grand=0;
     for(var i=0;i<qty.length;i++)grand+=(Number(qty[i].value)||0)*(monetary(sales[i].value));
     grand+=number("shipping_charge");
-    if(grand<=0||number("initial_amount")>grand){ev.preventDefault();alert("جمع فاکتور و مبلغ دریافتی را بررسی کن.");return;}
+    if(grand<=0){ev.preventDefault();alert("جمع فروش فاکتور باید مثبت باشد.");return;}
     document.getElementById("invoice-save-button").disabled=true;
   });
   refresh();
@@ -326,7 +328,7 @@ def edit_form(invoice_id:int,conn=Depends(conn_dep)):
     body+='<div class="m2-fields"><div><label>پست دریافتی از مشتری (تومان)</label><input name="shipping_charge" type="number" min="0" value="'+str(inv["shipping_charge_toman"])+'"></div><div><label>توضیحات</label><textarea name="notes" maxlength="350">'+e(inv["notes"])+'</textarea></div></div>'
     body+='<div class="m2-finance-cards"><div class="m2-card"><small>جمع فروش جدید</small><strong id="edit-total">۰</strong></div>'
     body+='<div class="m2-card"><small>سود ناخالص جدید</small><strong id="edit-profit">۰</strong></div></div>'
-    body+='<p class="m2-hint">جمع دریافتی ثبت‌شده: '+fmt(sum(x["amount"] for x in receipts))+' تومان. جمع فروش اصلاح‌شده نباید کمتر از این عدد باشد.</p>'
+    body+='<p class="m2-hint">جمع دریافتی ثبت‌شده: '+fmt(sum(x["amount"] for x in receipts))+' تومان. اصلاح فروش محدود به دریافتی نیست؛ در صورت بیشتر بودن دریافتی، اختلاف به عنوان اضافه‌دریافت مشتری نشان داده می‌شود.</p>'
     body+='<button class="m2-btn" type="submit" onclick="return confirm(\'تغییرات فاکتور و اثر آن بر حساب و انبار ثبت شود؟\')">ذخیره اصلاح فاکتور</button> '
     body+='<a class="m2-btn" href="/invoices/'+str(invoice_id)+'/">انصراف</a></section></form>'
     body+=r'''<script>(function(){var f=document.getElementById("invoice-edit-form");if(!f)return;
@@ -479,7 +481,8 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     body+='<div class="m2-card"><small>بهای کالا</small><strong>'+fmt(cost)+'</strong></div>'
     body+='<div class="m2-card"><small>سود ناخالص</small><strong>'+fmt(total-cost)+'</strong></div>'
     body+='<div class="m2-card"><small>دریافتی مشتری</small><strong>'+fmt(paid)+'</strong></div>'
-    body+='<div class="m2-card"><small>مانده مشتری</small><strong>'+fmt(total-paid)+'</strong></div></div><p>'+e(inv["notes"])+'</p>'
+    body+='<div class="m2-card"><small>مانده مشتری</small><strong>'+fmt(max(0,total-paid))+'</strong></div>'
+    body+='<div class="m2-card"><small>اضافه‌دریافت مشتری</small><strong>'+fmt(max(0,paid-total))+'</strong></div></div><p>'+e(inv["notes"])+'</p>'
     if inv["origin"]=="factory" and inv["status"]=="dispatched":
         item=next((r for r in mehr_open_items(conn) if r["kind"]=="invoice" and r["id"]==invoice_id),None)
         if item:
@@ -514,11 +517,11 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
             if r["destination"]=="check_mehr":
                 body+='<div><label>تاریخ چک</label><input type="date" name="check_date" value="'+e(r["check_date"])+'" required></div>'
             body+='</div><button class="m2-btn" onclick="return confirm(\'اصلاح مبلغ دریافت ثبت شود؟\')">ذخیره اصلاح دریافتی</button></form></details>'
-    if total>paid and not inv["is_void"]:
+    if not inv["is_void"]:
         body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/receipt"><input type="hidden" name="request_key" value="'+token()+'"><div class="m2-fields">'
-        body+='<div><label>مبلغ (تومان)</label><input type="number" min="1" max="'+str(total-paid)+'" name="amount" required></div>'
+        body+='<div><label>مبلغ (تومان)</label><input type="number" min="1" name="amount" required></div>'
         body+='<div><label>وجه به چه کسی رسیده؟</label><select name="destination"><option value="mine">به من</option><option value="mehr">به مه مهر</option><option value="check_mehr">چک به مه مهر</option></select></div>'
-        body+='<p class="m2-hint">فقط دریافت‌کننده واقعی وجه مهم است؛ شماره حساب و نام بانک ثبت نمی‌شود.</p>'
+        body+='<p class="m2-hint">فقط دریافت‌کننده واقعی وجه مهم است؛ شماره حساب و نام بانک ثبت نمی‌شود. مبلغ بیشتر از مانده فاکتور به صورت اضافه‌دریافت مشتری ثبت خواهد شد، نه سود اضافی.</p>'
         body+='<div><label>تاریخ پرداخت</label><input type="date" name="paid_on" value="'+today()+'" required></div>'
         body+='<div><label>تاریخ چک (در صورت چک)</label><input type="date" name="check_date"></div>'
         body+='<div><label>توضیحات</label><input name="notes" maxlength="350"></div>'
