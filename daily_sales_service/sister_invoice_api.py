@@ -33,8 +33,13 @@ def page_invoices(conn,query=""):
     from .sister_mehr_invoice_report_v1 import summarize_invoice_report
     report=summarize_invoice_report(conn)
     q=str(query or "").strip().casefold()
-    rows=[r for r in report["invoices"] if q in r["name"].casefold()][:200]
-    body='<h1>فاکتور مشتریان</h1><p class="m2-hint">مبالغ به تومان؛ دریافت و مانده مشتری از حساب تو با مه مهر جدا هستند.</p>'
+    # A daily mold sale keeps an internal backing document for inventory/sales
+    # audit, but it is never a manually entered customer invoice.
+    daily_ids={int(r[0]) for r in conn.execute(
+        "SELECT invoice_id FROM sister_mold_daily_orders")}
+    rows=[r for r in report["invoices"]
+          if r["id"] not in daily_ids and q in r["name"].casefold()][:200]
+    body='<h1>فاکتورهای دستی مشتریان</h1><p class="m2-hint">فقط فاکتورهایی که از همین بخش ثبت شده‌اند. فروش روزانه قالب فقط در گزارش فروش روزانه و آمار فروش می‌آید.</p>'
     body+='<div class="m2-tabs"><a href="'+ROOT+'/invoices/new">+ فاکتور جدید</a><a href="'+ROOT+'/invoices/mehr">حساب مه مهر</a><a href="'+ROOT+'/purchases">خرید کالا</a></div>'
     body+='<form method="get" action="'+ROOT+'/invoices" class="m2-filters"><label>جست‌وجوی مشتری</label><input name="q" value="'+e(query)+'" placeholder="نام مشتری"><button class="m2-btn">جست‌وجو</button></form>'
     body+='<section class="m2-card"><h3>فاکتورهای ثبت‌شده</h3>'
