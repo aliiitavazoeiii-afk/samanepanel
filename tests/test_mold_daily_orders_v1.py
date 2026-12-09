@@ -121,6 +121,33 @@ class MoldDailySaleTests(unittest.TestCase):
         self.assertEqual(self.value(
             "SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(iid,)),60000)
 
+    def test_daily_sales_are_excluded_from_manual_open_customer_balances(self):
+        from daily_sales_service.sister_invoices import open_customer_invoices
+        from daily_sales_service.sister_finance_logic import invoice_claims
+        from daily_sales_service.app import app
+        from daily_sales_service.sister_finance_api import open_invoice_balances
+        from daily_sales_service.sister_invoices import create_invoice,dispatch_invoice,record_receipt
+        daily_id=create_invoice(self.conn,"قدیمی روزانه","",DAY,"factory",
+            {"بزرگ":{"qty":2,"purchase":70000,"sale":120000}},"")
+        dispatch_invoice(self.conn,daily_id)
+        record_receipt(self.conn,daily_id,40000,"mine",DAY,"old-daily-payment")
+        self.conn.execute("""INSERT INTO sister_mold_daily_orders
+           (invoice_id,shipping_toman,request_key,created_at)
+           VALUES(?,?,?,?)""",(daily_id,0,"old-daily-test",DAY))
+        manual_id=create_invoice(self.conn,"دستی باز","",DAY,"factory",
+            {"بزرگ":{"qty":1,"purchase":70000,"sale":120000}},"")
+        dispatch_invoice(self.conn,manual_id)
+        items=open_customer_invoices(self.conn)
+        self.assertEqual([x["id"] for x in items],[manual_id])
+        self.assertEqual(invoice_claims(self.conn)["customer_receivable"],120000)
+        page=open_invoice_balances(conn=self.conn).body.decode("utf-8")
+        self.assertIn("دستی باز",page)
+        self.assertNotIn("قدیمی روزانه",page)
+        self.assertIn("200,000",page)
+        self.assertEqual(self.value(
+            "SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",
+            (daily_id,)),40000)
+
     def test_home_sale_deducts_selected_sku_only(self):
         c=self.conn
         small=add_master(c,"قالب","MOLD-SM-TEST","قالب کوچک تست",size="کوچک",color="مشکی",cost=65000)
