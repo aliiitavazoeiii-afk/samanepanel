@@ -87,7 +87,12 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
         body+='<h3>'+e(row["label"])+'</h3>'
         body+='<small>موجودی صندوق از گردش واقعی ثبت‌شده</small>'
         body+='<strong class="m2-finance-value">'+cash+'</strong>'
-        body+='<p class="m2-hint">قابل برداشت بر اساس ذخیره تعهدات ثبت‌شده</p>'
+        body+='<p class="m2-hint">سود فروش پس از هزینه‌های مستقیم ثبت‌شده</p>'
+        if row["unknown_cost_lines"] or row["profit_after_known_expenses"] is None:
+            body+='<strong class="m2-finance-value">نیازمند تکمیل بهای تمام‌شده</strong>'
+        else:
+            body+='<strong class="m2-finance-value">'+fmt(row["profit_after_known_expenses"])+'</strong>'
+        body+='<p class="m2-hint">قابل برداشت طبق مانده و ذخیره ثبت‌شده</p>'
         body+='<strong class="m2-finance-value">'+available+'</strong>'
         if row["cash_toman"] is None:
             body+='<p class="m2-hint">برای محاسبه، مانده واقعی شروع دوره این صندوق ثبت نشده است.</p>'
@@ -109,7 +114,38 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
                +'<td>'+fmt(row["net_recorded_cash_flow"])+'</td><td>'+profit+'</td></tr>')
     body+='</tbody></table></div>'
     body+='<p class="m2-hint">سود فروش بر اساس بهای کالا، کارمزد و هزینه‌های ثبت‌شده حساب می‌شود؛ با مانده صندوق یا مبلغ قابل برداشت یکی نیست.</p></details></section>'
+    body+='<section class="m2-card m2-finance-section"><h2>تفکیک سود، وصول و طلب در مسیرهای فروش</h2>'
+    body+='<p class="m2-hint">فروش دیجی‌کالا، سایت، باسلام و فاکتورهای قالب در سود همان کسب‌وکار محاسبه می‌شوند؛ دریافت‌های بانکی سود جدید نیستند. وجه تسویه‌نشده پلتفرم در صندوق نقدی منظور نمی‌شود.</p>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>مسیر فروش</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>سود مسیر پیش از هزینه‌های جاری</th></tr></thead><tbody>'
+    channel_labels={"digikala":"دیجی‌کالا","site":"سایت","basalam":"باسلام","mold":"فروش قالب","invoice":"فاکتور مشتری"}
+    for b in view["boxes"]:
+        for channel_key,channel_row in sorted(b["sales_channels"].items()):
+            profit=(fmt(channel_row["profit"])
+                    if channel_row["profit"] is not None and not channel_row["unknown_cost_lines"]
+                    else "نامشخص؛ بهای کالا ناقص")
+            body+=('<tr><td>'+e(b["label"])+'</td><td>'+e(channel_labels.get(channel_key,channel_key))+'</td>'
+                   '<td>'+fmt(channel_row["gross"])+'</td><td>'+fmt(channel_row["fees"])+'</td>'
+                   '<td>'+fmt(channel_row["cogs_known"])+'</td><td>'+profit+'</td></tr>')
+    body+='</tbody></table></div></section>'
     m=view["mehr"]
+    body+='<section class="m2-card m2-finance-section"><h2>فاکتورهای قالب؛ تعهدات جدا از پول وصول‌شده</h2>'
+    body+='<p class="m2-hint">در فاکتور باز، تعهد تأمین‌کننده باقی می‌ماند اما بخش وابسته به وصول آینده مشتری به‌عنوان بدهی نقدی فوری نمایش داده نمی‌شود.</p>'
+    body+='<div class="m2-finance-cards">'
+    for label,val,foot in [
+        ("مانده مطالبات مشتریان فاکتورهای دستی",m["open_manual_customer_claim"],"طلب وصول‌نشده؛ جزو موجودی صندوق نیست"),
+        ("سهم اولیه بهای خرید از وجوه نزد من",m["owner_receipts_earmarked_before_settlement"],"قبل از پرداخت‌های بعدی؛ بدهی پرداخت‌نشده نیست"),
+        ("سهم پس از تسویه‌های متصل به سند",m["owner_supplier_share_after_linked_settlement"],"سندی و قبل از تخصیص تهاترهای کلی"),
+        ("تعهد منتظر دریافت از مشتری",m["supplier_commitment_awaiting_customer"],"تعهد خرید؛ نه وجه موجود و نه بدهی نقدی فوری"),
+        ("مانده خریدهای مستقل از مه مهر",m["independent_purchases_due"],"جدا از فاکتور مشتریان"),
+    ]:
+        body+=('<div class="m2-card m2-finance-tile"><small>'+e(label)+'</small>'
+               '<strong class="m2-finance-value">'+fmt(val)+'</strong>'
+               '<span class="m2-unit">تومان · '+e(foot)+'</span></div>')
+    if m["customer_funded_supplier_cash_verified"]:
+        body+='<p class="m2-hint">سهم تأمین‌شده از وجوه مشتری نزد من پس از پرداخت‌های متصل: '+fmt(m["customer_funded_supplier_cash_before_unlinked"])+' تومان؛ برای برداشت باید با ذخیره صندوق هم تطبیق شود.</p>'
+    else:
+        body+='<div class="m2-msg">مبلغ قطعی قابل تسویه نقدی اکنون نامشخص است: تهاتر کلی '+fmt(m["global_offset_total"])+' تومان یا تخصیص‌های تاریخی باید سندبه‌سند بررسی شوند. از صندوق به‌صورت خودکار کم یا به سود اضافه نمی‌شوند.</div>'
+    body+='</div></section>'
     body+='<details class="m2-card m2-finance-section"><summary style="cursor:pointer;font-weight:800">حساب مهر و تعهدات نقدی</summary>'
     body+='<div class="m2-finance-cards">'
     for label,val,desc in [
