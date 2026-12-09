@@ -43,6 +43,9 @@ def dashboard_snapshot(conn):
             "operating_expenses":exp,
             "profit_after_known_expenses":profit-exp if profit is not None else None,
             "unknown_cost_lines":int(sale["unknown_cost_lines"]) if sale else 0,
+            "sales_channels":dict(sale["channels"]) if sale else {},
+            "sale_fees":int(sale["fees"]) if sale else 0,
+            "sale_cogs":int(sale["cogs_known"]) if sale else 0,
             "net_recorded_cash_flow":int(pos["inflow"])-int(pos["outflow"]),
             "cash_verified":pos["cash_toman"] is not None,
             "available_verified_basis":pos["available_toman"] is not None,
@@ -56,6 +59,12 @@ def dashboard_snapshot(conn):
     from .sister_mehr_invoice_report_v1 import summarize_invoice_report
     invoice_cash=summarize_invoice_report(conn)
     missing=unallocated_summary(conn)
+    from .sister_finance_logic import invoice_claims
+    manual_claims=invoice_claims(conn)
+    # Per-invoice cash split is provisional if cross-document offsets have not
+    # been assigned. Never silently equate it with presently payable cash.
+    cash_split_reconciled=(bool(invoice_cash["cash_due_now_verified"])
+                           and int(invoice_cash["offset_total"])==0)
     return {
         "boxes":positions,
         "mehr":{
@@ -66,10 +75,14 @@ def dashboard_snapshot(conn):
             "customer_advances_draft_at_owner":int(owner["draft_customer_advances_at_owner"]),
             "customer_funded_supplier_cash_before_unlinked":int(invoice_cash["cash_due_now_before_unlinked_settlement"]),
             "supplier_commitment_awaiting_customer":int(invoice_cash["customer_funded_later"]),
-            "customer_funded_supplier_cash_verified":bool(invoice_cash["cash_due_now_verified"])
-              and int(invoice_cash["offset_unapplied"])==0,
+            "customer_funded_supplier_cash_verified":cash_split_reconciled,
+            "owner_supplier_share_after_linked_settlement":int(invoice_cash["surplus"]),
+            "open_manual_customer_claim":int(manual_claims["customer_receivable"]),
+            "independent_purchases_due":int(invoice_cash["purchases_due"]),
+            "historical_global_offset_requires_allocation":bool(invoice_cash["offset_total"]),
             "unlinked_supplier_payments":int(invoice_cash["unlinked_paid_to_mehr"]),
             "unassigned_offset":int(invoice_cash["offset_unapplied"]),
+            "global_offset_total":int(invoice_cash["offset_total"]),
         },
         "platform_receivables":platform_balances(conn),
         "unallocated_cash":missing,
