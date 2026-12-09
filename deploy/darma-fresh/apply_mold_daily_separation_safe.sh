@@ -42,9 +42,10 @@ dc exec -T sister-digikala python -c 'import os,sys; os.remove(sys.argv[1])' "$T
 echo "BACKUPS_OK $STAMP"
 git fetch origin dia-darma-fresh
 git merge --ff-only origin/dia-darma-fresh
-FILES=(daily_sales_service/mold_daily_orders_v1.py daily_sales_service/mold_daily_ui_v1.py daily_sales_service/sister_invoice_api.py daily_sales_service/sister_invoices.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py)
+FILES=(daily_sales_service/mold_daily_orders_v1.py daily_sales_service/mold_daily_ui_v1.py daily_sales_service/sister_invoice_api.py daily_sales_service/sister_mehr_invoice_report_v1.py daily_sales_service/sister_invoices.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py)
 for file in "${FILES[@]}"; do test -s "$file"; done
 test -s tests/test_mold_daily_orders_v1.py
+test -s tests/test_sister_mehr_compact_report.py
 docker image tag "$OLD_IMAGE" dia-darma-fresh-daily-sep-base:local
 CANDIDATE="dia-darma-fresh-daily-sep-candidate:$STAMP"
 docker build --pull=false --network=none -f - -t "$CANDIDATE" . <<'DOCKERFILE'
@@ -53,14 +54,49 @@ WORKDIR /app
 COPY daily_sales_service/mold_daily_orders_v1.py /app/daily_sales_service/mold_daily_orders_v1.py
 COPY daily_sales_service/mold_daily_ui_v1.py /app/daily_sales_service/mold_daily_ui_v1.py
 COPY daily_sales_service/sister_invoice_api.py /app/daily_sales_service/sister_invoice_api.py
+COPY daily_sales_service/sister_mehr_invoice_report_v1.py /app/daily_sales_service/sister_mehr_invoice_report_v1.py
 COPY daily_sales_service/sister_invoices.py /app/daily_sales_service/sister_invoices.py
 COPY daily_sales_service/sister_finance_logic.py /app/daily_sales_service/sister_finance_logic.py
 COPY daily_sales_service/sister_finance_api.py /app/daily_sales_service/sister_finance_api.py
 COPY tests/test_mold_daily_orders_v1.py /app/tests/test_mold_daily_orders_v1.py
+COPY tests/test_sister_mehr_compact_report.py /app/tests/test_sister_mehr_compact_report.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -m unittest discover -s /app/tests -p test_mold_daily_orders_v1.py -v
+docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -m unittest discover -s /app/tests -p test_sister_mehr_compact_report.py -v
 # Check the real service import order before changing the running container.
-docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -c 'from daily_sales_service.app import app; from daily_sales_service.sister_invoice_api import page_invoices; assert any(getattr(r,"path",None)=="/daily-sales/invoices" for r in app.routes); print("CANDIDATE_APP_IMPORT_AND_INVOICE_ROUTE_OK")'
+docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -c 'from daily_sales_service.app import app; from daily_sales_service.sister_invoice_api import page_invoices, supplier; assert any(getattr(r,"path",None)=="/daily-sales/invoices" for r in app.routes); assert any(getattr(r,"path",None)=="/daily-sales/invoices/mehr" for r in app.routes); print("CANDIDATE_APP_IMPORT_AND_MEHR_ROUTES_OK")'
+
+echo "Rendering ALL affected pages against a read-only production SNAPSHOT before deployment."
+# This uses the already copied SQLite backup. No production volume is mounted.
+docker run --rm -i --network none --read-only --tmpfs /tmp \
+ --mount "type=bind,src=$PWD/$SQL,dst=/backup/sales.sqlite3,readonly" \
+ --entrypoint python "$CANDIDATE" - <<'PY'
+import sqlite3
+from daily_sales_service.app import app
+from daily_sales_service.sister_invoice_api import page_invoices,supplier
+from daily_sales_service.sister_finance_api import open_invoice_balances
+from daily_sales_service.mold_daily_ui_v1 import daily_mold_page
+from daily_sales_service.sister_invoices import mehr_balance
+from daily_sales_service.sister_finance_logic import invoice_claims
+
+c=sqlite3.connect("file:/backup/sales.sqlite3?mode=ro",uri=True)
+c.row_factory=sqlite3.Row
+assert c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+for title,view in [
+    ("manual customer invoices",lambda:page_invoices(c)),
+    ("Mehr account",lambda:supplier(conn=c)),
+    ("open manual customer balances",lambda:open_invoice_balances(conn=c)),
+    ("daily mold sales",lambda:daily_mold_page(c)),
+]:
+    result=view()
+    assert result.status_code==200,(title,result.status_code)
+    assert b"<html" in result.body.lower(),title
+    print("CANDIDATE_SNAPSHOT_PAGE_OK",title)
+print("CANDIDATE_SNAPSHOT_LEDGER_NET",mehr_balance(c)["net"])
+print("CANDIDATE_SNAPSHOT_MANUAL_CLAIMS",invoice_claims(c)["customer_receivable"])
+print("PREFLIGHT_NO_REAL_DATA_CHANGED")
+c.close()
+PY
 docker image tag "$CANDIDATE" dia-darma-fresh-sister-digikala:latest
 ACTIVE=1
 dc up -d --force-recreate --no-build --no-deps sister-digikala
