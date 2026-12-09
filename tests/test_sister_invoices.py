@@ -544,9 +544,13 @@ class SisterInvoiceTests(unittest.TestCase):
             WHERE reference=?""",("invoice-receipt:"+str(rid),)).fetchone()
         self.assertEqual(linked[0],100000)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sister_invoice_receipts WHERE invoice_id=?",(iid,)).fetchone()[0],1)
-        with self.assertRaisesRegex(ImportErrorDetail,"جمع دریافتی‌ها"):
-            edit_invoice_receipt(self.db,iid,rid,300000,self.day,"",None,"over-receipt")
-        self.assertEqual(mehr_balance(self.db)["credit"],100000)
+        edit_invoice_receipt(self.db,iid,rid,300000,self.day,"",None,"over-receipt")
+        self.assertEqual(mehr_balance(self.db)["credit"],300000)
+        self.assertEqual(invoice_detail(self.db,iid)[2][0]["amount"],300000)
+        from daily_sales_service.sister_finance_logic import invoice_claims
+        claims=invoice_claims(self.db)
+        self.assertEqual(claims["customer_receivable"],0)
+        self.assertEqual(claims["customer_overpayments"],80000)
 
     def test_edit_home_invoice_reconciles_stock_once(self):
         from daily_sales_service.sister_invoices import edit_invoice,invoice_detail
