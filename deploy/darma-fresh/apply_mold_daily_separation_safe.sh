@@ -59,11 +59,17 @@ COPY daily_sales_service/sister_finance_api.py /app/daily_sales_service/sister_f
 COPY tests/test_mold_daily_orders_v1.py /app/tests/test_mold_daily_orders_v1.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -m unittest discover -s /app/tests -p test_mold_daily_orders_v1.py -v
+# Check the real service import order before changing the running container.
+docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -c 'from daily_sales_service.app import app; from daily_sales_service.sister_invoice_api import page_invoices; assert any(getattr(r,"path",None)=="/daily-sales/invoices" for r in app.routes); print("CANDIDATE_APP_IMPORT_AND_INVOICE_ROUTE_OK")'
 docker image tag "$CANDIDATE" dia-darma-fresh-sister-digikala:latest
 ACTIVE=1
 dc up -d --force-recreate --no-build --no-deps sister-digikala
 dc exec -T sister-digikala python - <<'PY'
 import os,sqlite3,base64,urllib.request,time,datetime,json
+# The production entrypoint imports app first. Importing sister_invoice_api
+# before app starts master_v2_api -> sister_invoice_api mid-initialization
+# and causes a false circular-import failure in this smoke test.
+from daily_sales_service.app import app
 from daily_sales_service.sister_invoices import mehr_balance
 from daily_sales_service.sister_invoice_api import page_invoices
 c=sqlite3.connect("file:/data/sales.sqlite3?mode=ro",uri=True);c.row_factory=sqlite3.Row
