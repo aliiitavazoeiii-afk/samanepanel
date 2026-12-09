@@ -132,6 +132,7 @@ def summarize_invoice_report(conn):
                       else None,
             "mine": mine, "mehr": mehr, "paid": paid,
             "remaining": None if v["is_void"] else max(0, sale - paid),
+            "customer_overpayment": 0 if v["is_void"] else max(0, paid - sale),
             "origin": v["origin"], "status": v["status"],
             "claim": p["claim"], "debt": p["debt"],
             "surplus": p["surplus"], "is_void": bool(v["is_void"]),
