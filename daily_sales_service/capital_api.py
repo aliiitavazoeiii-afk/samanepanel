@@ -43,6 +43,7 @@ def financial_capital(conn,as_of=None):
             "mehr_customer_funds_held":int(finance["mehr_receivable"]),
             "supplier_payable":int(finance["supplier_payable"]),
             "customer_advances":int(finance["customer_advances"]),
+            "customer_overpayments":int(finance["customer_overpayments"]),
             "business_liabilities":business_debt,
             "all_recorded_receivables":claim+customer_claim+mehr_claim,
             "manual_balances":extras,
@@ -185,6 +186,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
       ("بدهی خالص به مه هر",stat["mehr_payable"],"تومان · پس از کسر وجوه مشتری"),
       ("بدهی به سایر تأمین‌کنندگان",stat["supplier_payable"],"تومان · خریدهای این پنل"),
       ("پیش‌دریافت مشتریان",stat["customer_advances"],"تومان · فاکتورهای هنوز ارسال‌نشده"),
+      ("اضافه‌دریافت مشتریان",stat["customer_overpayments"],"تومان · مبالغ بیش از فاکتور ارسال‌شده؛ تعهد به مشتری، نه سود"),
       ("مواد اولیه",stat["raw_materials"],"تومان · مانده ثبت‌شده مستقل"),
       ("اموال و تجهیزات",stat["equipment"],"تومان · دارایی سرمایه‌ای"),
       ("سایر دارایی‌ها",stat["other_assets"],"تومان · مانده ثبت‌شده"),
@@ -237,7 +239,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
         body+='<div><button class="m2-btn" type="submit">ثبت مبلغ</button></div></form>'
     body+='</details>'
     body+='<details class="m2-card m2-finance-section"><summary style="cursor:pointer">نحوه محاسبه و تاریخ ارزش‌گذاری</summary>'
-    body+='<p class="m2-hint">سرمایه = موجودی کالا + حساب‌ها + طلب پلتفرم‌ها + طلب مشتریان + طلب از مه هر + سایر دارایی‌ها − بدهی مه هر − بدهی تأمین‌کنندگان − پیش‌دریافت مشتریان − سایر بدهی‌ها. فروش‌ها به میزان سود سرمایه را افزایش می‌دهند، اما سود جداگانه به دارایی اضافه نمی‌شود.</p>'
+    body+='<p class="m2-hint">سرمایه = موجودی کالا + حساب‌ها + طلب پلتفرم‌ها + طلب مشتریان + طلب از مه هر + سایر دارایی‌ها − بدهی مه هر − بدهی تأمین‌کنندگان − پیش‌دریافت و اضافه‌دریافت مشتریان − سایر بدهی‌ها. فروش‌ها به میزان سود سرمایه را افزایش می‌دهند، اما سود جداگانه به دارایی اضافه نمی‌شود.</p>'
     body+=f'<form action="{ROOT}/capital-report" method="get" class="m2-fields"><div><label>تاریخ نرخ بهای تمام‌شده</label><input type="date" name="as_of" value="{e(stat["as_of"])}"></div><div><button class="m2-btn">محاسبه</button></div></form>'
     if stat["as_of"]!=today():
         body+='<p class="m2-msg">تاریخ گذشته فقط نرخ بهای تمام‌شده موجودی فعلی را تغییر می‌دهد؛ گردش موجودی و حساب در آن تاریخ بازسازی نشده است.</p>'
