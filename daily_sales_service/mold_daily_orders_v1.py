@@ -1,8 +1,10 @@
-"""Daily multi-line mold orders use the existing authoritative customer invoices.
+"""Settled daily mold SALES: distinct from manually entered customer invoices.
 
-A quick daily entry is ONE dispatched invoice with small/medium/large lines,
-optional customer receipt and a separate shipping-cost row. It is never
-re-entered into marketplace sales. Atomic and idempotent across all side effects.
+Existing persisted invoice/line infrastructure remains the stock and revenue
+authority for compatibility. The sister_mold_daily_orders tag marks a separate
+daily-sale document, never a manual customer invoice. Every NEW daily sale
+records one full customer receipt in the same atomic transaction. Historical
+daily sales are NOT retroactively given invented receipts or supplier payments.
 """
 from .engine import ImportErrorDetail,money
 from .effective_costs import valid_date,today
@@ -51,11 +53,12 @@ def order_history(conn,day=None,limit=200):
 def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
                      customer_name="",notes="",initial_amount=0,
                      destination="mine",paid_on=""):
-    """Book exactly one invoice, stock/supplier movement and optional receipt.
+    """Book one settled daily sale, stock effect and full customer receipt.
 
-    'home' deducts exact selected physical SKU(s); 'factory' creates exactly
-    one Mehr purchase debt and never touches home stock. Shipping is recorded
-    as invoice revenue. Legacy order-level costs retain their original meaning.
+    Backing invoice is an internal technical source document tagged as daily,
+    excluded from manual customer-invoice pages. Actual supplier payments are
+    NEVER inferred merely from settled customer sales: factory purchases
+    retain their Mehr obligation until a real payment/offset is recorded.
     """
     from .sister_invoices import create_invoice,dispatch_invoice,record_receipt
     day=valid_date(sale_date)
@@ -63,8 +66,8 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
     if origin not in ("home","factory"):raise ImportErrorDetail("محل ارسال باید خانه یا کارخانه باشد.")
     customer_post=money(shipping or 0)
     amount=money(initial_amount or 0)
-    if amount and destination not in ("mine","mehr"):
-        raise ImportErrorDetail("دریافت پول فقط «به من» یا «به مهر» است.")
+    if destination not in ("mine","mehr"):
+        raise ImportErrorDetail("مقصد دریافت فقط «به من» یا «به مهر» است.")
     name=str(customer_name or "").strip() or "مشتری فروش روزانه قالب"
     if len(name)>120:raise ImportErrorDetail("نام مشتری بیش از حد طولانی است.")
     if len(name)<2:raise ImportErrorDetail("نام مشتری معتبر نیست.")
@@ -98,7 +101,11 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
                           "master_id":r["master_id"]}
         total+=qty*sale
     if total<=0:raise ImportErrorDetail("حداقل یکی از سه سایز باید تعداد و قیمت فروش داشته باشد.")
-    if amount>total+customer_post:raise ImportErrorDetail("مبلغ دریافتی نمی‌تواند از جمع فاکتور شامل پست بیشتر باشد.")
+    settled_total=total+customer_post
+    if amount not in (0,settled_total):
+        raise ImportErrorDetail("فروش روزانه تسویه‌شده است؛ مبلغ دریافتی باید برابر کل فروش شامل پست باشد.")
+    if settled_total<=0:
+        raise ImportErrorDetail("جمع فروش روزانه باید مثبت باشد.")
     payment_day=valid_date(paid_on or day)
     if payment_day>today():raise ImportErrorDetail("تاریخ دریافت نمی‌تواند در آینده باشد.")
     conn.execute("BEGIN IMMEDIATE")
@@ -109,9 +116,12 @@ def save_daily_order(conn,sale_date,origin,lines,shipping,request_key,
             return int(prior[0])
         iid=create_invoice(conn,name,"",day,origin,normalized,note,manage_tx=False,shipping_charge=customer_post)
         dispatch_invoice(conn,iid,manage_tx=False)
-        if amount:
-            record_receipt(conn,iid,amount,destination,payment_day,
-                           "mold-daily-receipt:"+key,manage_tx=False)
+        # A daily sale means its CUSTOMER has already paid in full.
+        # Never create a second receipt via the manual invoice page.
+        record_receipt(conn,iid,settled_total,destination,payment_day,
+                       "mold-daily-receipt:"+key,
+                       notes="دریافت کامل خودکار فروش روزانه قالب",
+                       manage_tx=False)
         conn.execute("""INSERT INTO sister_mold_daily_orders
                     (invoice_id,shipping_toman,request_key,created_at)
                     VALUES (?,?,?,?)""",(iid,0,key,now()))
