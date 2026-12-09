@@ -1,4 +1,4 @@
-"""Three-row invoice-style mold day sale screen; uses authoritative invoices."""
+"""Three-size daily mold sales screen, distinct from manually entered customer invoices."""
 import uuid
 from urllib.parse import quote
 from .app import ROOT,e,fmt
@@ -17,7 +17,7 @@ def daily_mold_page(conn,day=""):
     except (ValueError,ImportErrorDetail) as err:
         return page_with_style("تاریخ نامعتبر",'<div class="m2-msg">'+e(err)+'</div>')
     body='<h1>فروش روزانه قالب</h1>'
-    body+='<p class="m2-hint">هر بار ثبت یک فاکتور مستقل است. در یک روز می‌توانی چند سفارش کوچک، متوسط و بزرگ ثبت کنی. مبالغ و تعدادها در گزارش کل و حساب مشتری فقط یک بار محاسبه می‌شوند.</p>'
+    body+='<p class="m2-hint">هر ثبت، یک فروش روزانه مستقل و تسویه‌شده با مشتری است؛ در لیست فاکتورهای دستی نمایش داده نمی‌شود. جمع فروش و سود فقط یک‌بار محاسبه می‌شود.</p>'
     body+='<form method="get" action="'+ROOT+'/platforms/mold/sales" class="m2-filters">'
     body+='<div class="m2-fields"><div><label>تاریخ گزارش</label><input type="date" name="day" value="'+e(selected)+'" required></div><div><button class="m2-btn">نمایش روز</button></div></div></form>'
     summary=[
@@ -34,7 +34,7 @@ def daily_mold_page(conn,day=""):
     body+='</div>'
     if stats["unknown_cost_lines"]:
         body+='<div class="m2-msg">'+fmt(stats["unknown_cost_lines"])+' ردیف قدیمی بهای خرید نامشخص دارد؛ سود تجمیعی قطعی نیست.</div>'
-    body+='<section class="m2-card m2-finance-section"><h3>ثبت فروش جدید مثل فاکتور</h3>'
+    body+='<section class="m2-card m2-finance-section"><h3>ثبت فروش روزانه تسویه‌شده</h3>'
     body+='<form method="post" action="'+ROOT+'/platforms/mold/daily/add" id="mold-daily-form" class="m2-finance-form">'
     body+='<input type="hidden" name="request_key" value="'+uuid.uuid4().hex+'">'
     body+='<div class="m2-fields">'
@@ -78,12 +78,11 @@ def daily_mold_page(conn,day=""):
     for title,element in (("جمع فروش","mold-daily-gross"),("جمع بهای خرید","mold-daily-cost"),("پست دریافتی","mold-daily-post"),("سود فروش شامل پست","mold-daily-profit")):
         body+='<div class="m2-card m2-finance-tile"><small>'+title+'</small><strong id="'+element+'" class="m2-finance-value">۰</strong><span class="m2-unit">تومان</span></div>'
     body+='</div>'
-    body+='<details class="m2-card" style="margin-top:14px"><summary style="cursor:pointer">ثبت دریافتی مشتری همراه همین فروش (اختیاری)</summary>'
+    body+='<section class="m2-card" style="margin-top:14px"><strong>این فروش با مشتری تسویه‌شده ثبت می‌شود.</strong>'
     body+='<div class="m2-fields" style="margin-top:12px">'
-    body+='<div><label>مبلغ دریافت‌شده (تومان)</label><input name="initial_amount" type="number" min="0" value="0"></div>'
-    body+='<div><label>دریافت وجه توسط</label><select name="destination"><option value="mine">به من</option><option value="mehr">مستقیم به مهر (تهاتر)</option></select></div>'
-    body+='<div><label>تاریخ دریافت</label><input name="paid_on" type="date" value="'+e(selected)+'"></div>'
-    body+='</div><p class="m2-hint">دریافت به من در صندوق قالب و دریافت به مهر فقط در حساب مهر منظور می‌شود. ثبت فاکتور فروش را دوباره در دریافتی‌ها وارد نکن.</p></details>'
+    body+='<div><label>وجه کامل فروش را چه کسی دریافت کرده؟</label><select name="destination"><option value="mine">من دریافت کردم</option><option value="mehr">مستقیم به مه مهر واریز شده</option></select></div>'
+    body+='<div><label>تاریخ دریافت</label><input name="paid_on" type="date" value="'+e(selected)+'" required></div>'
+    body+='</div><p class="m2-hint">کل مبلغ فروش شامل پست، همان لحظه به‌صورت یک دریافت ثبت می‌شود. برای فروش روزانه دریافت مشتری را دوباره در فاکتورها یا مالی ثبت نکن. پرداخت واقعی تو به مه مهر فقط پس از انجام واریز یا تهاتر ثبت می‌شود.</p></section>'
     body+='<p class="m2-hint">پست این فرم، مبلغ دریافت‌شده از مشتری است و به کل فاکتور اضافه می‌شود. هزینه واقعی پست را فقط یک بار از پرداختی‌ها، گزینه «پست مشترک همه کسب‌وکارها» ثبت کن. خانه: کسر موجودی؛ کارخانه: ثبت بدهی خرید مهر.</p>'
     body+='<div style="margin-top:15px"><button id="mold-daily-submit" class="m2-btn" type="submit">ثبت فروش و محاسبه نهایی</button></div>'
     body+='</form></section>'
@@ -118,7 +117,6 @@ def daily_mold_page(conn,day=""):
              document.getElementById("mold-daily-"+key).textContent=format(v);
           });
           document.getElementById("mold-daily-home-skus").style.display=form.elements.origin.value==="home"?"":"none";
-          form.elements.initial_amount.max=String(gross+shipping);
        }
        form.addEventListener("input",update);
        form.addEventListener("change",update);
@@ -131,8 +129,8 @@ def daily_mold_page(conn,day=""):
                 event.preventDefault();alert("برای ارسال از خانه، مدل و رنگ دقیق هر سایز را انتخاب کن.");
              }
           });
-          if(count===0||sum===0||num("initial_amount")>sum+num("shipping")){
-             event.preventDefault();alert("تعداد، قیمت‌ها و دریافتی را بررسی کن.");
+          if(count===0||sum===0){
+             event.preventDefault();alert("تعداد و قیمت‌ها را بررسی کن.");
           }
           if(!event.defaultPrevented)document.getElementById("mold-daily-submit").disabled=true;
        });
@@ -140,16 +138,17 @@ def daily_mold_page(conn,day=""):
     })();</script>'''
     body+='<section class="m2-card m2-finance-section"><h3>فروش‌های ثبت‌شده این روز</h3>'
     if orders:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>فاکتور</th><th>مشتری</th><th>ارسال از</th><th>تعداد</th><th>فروش</th><th>بهای خرید</th><th>پست دریافتی</th><th>سود</th><th>دریافتی</th><th>مانده</th></tr></thead><tbody>'
+        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>شماره فروش</th><th>مشتری</th><th>ارسال از</th><th>تعداد</th><th>فروش</th><th>بهای خرید</th><th>پست دریافتی</th><th>سود</th><th>دریافتی</th><th>وضعیت مشتری</th></tr></thead><tbody>'
         for order in orders:
-            body+='<tr><td><a href="'+ROOT+'/invoices/'+str(order["invoice_id"])+'">#'+str(order["invoice_id"])+'</a></td>'
+            body+='<tr><td>#'+str(order["invoice_id"])+'</td>'
             body+='<td>'+e(order["customer"])+'</td><td>'+("خانه" if order["origin"]=="home" else "کارخانه")+'</td>'
-            for key in ("units","gross","cost","post_received","profit","paid","balance"):
+            for key in ("units","gross","cost","post_received","profit","paid"):
                 body+='<td>'+fmt(order[key])+'</td>'
+            body+='<td>'+("تسویه‌شده" if order["balance"]==0 else "ثبت قدیمی؛ نیازمند تطبیق: "+fmt(order["balance"]))+'</td>'
             body+='</tr>'
         body+='</tbody></table></div>'
     else:
-        body+='<p class="m2-hint">در این روز هنوز فروش جدیدی از این فرم ثبت نشده؛ فاکتورهای قبلی در جمع روزانه بالای صفحه لحاظ شده‌اند.</p>'
+        body+='<p class="m2-hint">در این روز هنوز فروش جدیدی از این فرم ثبت نشده؛ فروش‌های قبلی در جمع روزانه بالای صفحه لحاظ شده‌اند.</p>'
     body+='</section>'
-    body+='<p class="m2-hint"><a href="'+ROOT+'/invoices">فاکتورهای مشتریان و حساب مهر</a> · <a href="'+ROOT+'/finance/sales?channel=mold">گزارش جامع فروش قالب</a></p>'
+    body+='<p class="m2-hint"><a href="'+ROOT+'/invoices">فاکتورهای دستی مشتریان و حساب مه مهر</a> · <a href="'+ROOT+'/finance/sales?channel=mold">گزارش جامع فروش قالب</a></p>'
     return page_with_style("فروش روزانه قالب",body)
