@@ -42,7 +42,7 @@ dc exec -T sister-digikala python -c 'import os,sys; os.remove(sys.argv[1])' "$T
 echo "BACKUPS_OK $STAMP"
 git fetch origin dia-darma-fresh
 git merge --ff-only origin/dia-darma-fresh
-FILES=(daily_sales_service/mold_daily_orders_v1.py daily_sales_service/mold_daily_ui_v1.py daily_sales_service/sister_invoice_api.py)
+FILES=(daily_sales_service/mold_daily_orders_v1.py daily_sales_service/mold_daily_ui_v1.py daily_sales_service/sister_invoice_api.py daily_sales_service/sister_invoices.py daily_sales_service/sister_finance_logic.py daily_sales_service/sister_finance_api.py)
 for file in "${FILES[@]}"; do test -s "$file"; done
 test -s tests/test_mold_daily_orders_v1.py
 docker image tag "$OLD_IMAGE" dia-darma-fresh-daily-sep-base:local
@@ -53,6 +53,9 @@ WORKDIR /app
 COPY daily_sales_service/mold_daily_orders_v1.py /app/daily_sales_service/mold_daily_orders_v1.py
 COPY daily_sales_service/mold_daily_ui_v1.py /app/daily_sales_service/mold_daily_ui_v1.py
 COPY daily_sales_service/sister_invoice_api.py /app/daily_sales_service/sister_invoice_api.py
+COPY daily_sales_service/sister_invoices.py /app/daily_sales_service/sister_invoices.py
+COPY daily_sales_service/sister_finance_logic.py /app/daily_sales_service/sister_finance_logic.py
+COPY daily_sales_service/sister_finance_api.py /app/daily_sales_service/sister_finance_api.py
 COPY tests/test_mold_daily_orders_v1.py /app/tests/test_mold_daily_orders_v1.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -m unittest discover -s /app/tests -p test_mold_daily_orders_v1.py -v
