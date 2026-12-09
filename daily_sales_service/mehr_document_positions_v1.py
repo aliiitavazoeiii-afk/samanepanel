@@ -88,7 +88,7 @@ def owner_receipts_earmarked_for_mehr(conn):
         if v["origin"]!="factory":continue
         sale=int(v["merchandise_gross"])+int(v["shipping_charge_toman"])
         cost=int(v["purchase_cost"])
-        if sale<0 or cost<0 or mine<0 or mine>sale:
+        if sale<0 or cost<0 or mine<0:
             raise ValueError("Invalid invoice receipts/amounts: #"+str(v["id"]))
         margin=max(0,sale-cost)
         supplier_part=min(cost,max(0,mine-margin))
