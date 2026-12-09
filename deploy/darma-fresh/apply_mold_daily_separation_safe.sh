@@ -103,7 +103,7 @@ from daily_sales_service.sister_finance_logic import invoice_claims
 snapshot=Path("/backup/sales.sqlite3")
 assert snapshot.is_file(), "SNAPSHOT_MOUNT_NOT_VISIBLE"
 with snapshot.open("rb") as source:
-    assert source.read(16)==b"SQLite format 3\\x00", "SNAPSHOT_HEADER_INVALID"
+    assert source.read(16)==b"SQLite format 3\x00", "SNAPSHOT_HEADER_INVALID"
 print("SNAPSHOT_PRIVATE_BIND_READ_OK")
 # immutable=1 avoids SQLite seeking journal/WAL writes on this frozen copy.
 c=sqlite3.connect("file:/backup/sales.sqlite3?mode=ro&immutable=1",uri=True)
