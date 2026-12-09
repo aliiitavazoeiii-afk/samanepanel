@@ -29,17 +29,17 @@ class MoldDailySaleTests(unittest.TestCase):
              lines(small=(3,60000,120000,None),
                    large=(2,75000,140000,None)),
              shipping=45000,request_key="daily-factory-1",customer_name="خریدار اول",
-             initial_amount=200000,destination="mine")
+             destination="mine")
         second=save_daily_order(c,DAY,"factory",
              lines(medium=(4,67000,130000,None)),
              shipping=30000,request_key="daily-factory-2",customer_name="خریدار دوم",
-             initial_amount=150000,destination="mehr")
+             destination="mehr")
         self.assertNotEqual(first,second)
         self.assertEqual(save_daily_order(c,DAY,"factory",
              lines(small=(3,60000,120000,None),
                    large=(2,75000,140000,None)),
              shipping=45000,request_key="daily-factory-1",customer_name="خریدار اول",
-             initial_amount=200000,destination="mine"),first)
+             destination="mine"),first)
         daily=order_history(c,DAY)
         self.assertEqual(len(daily),2)
         self.assertEqual(self.value("SELECT COUNT(*) FROM sister_invoices"),2)
@@ -48,7 +48,7 @@ class MoldDailySaleTests(unittest.TestCase):
         self.assertEqual(self.value("SELECT COUNT(*) FROM master_stock_events"),0)
         self.assertEqual(self.value("SELECT COUNT(*) FROM sister_mehr_ledger WHERE kind='factory_invoice'"),2)
         self.assertEqual(self.value("SELECT SUM(debt_delta) FROM sister_mehr_ledger WHERE kind='factory_invoice'"),3*60000+2*75000+4*67000)
-        self.assertEqual(self.value("SELECT SUM(credit_delta) FROM sister_mehr_ledger WHERE kind='customer_to_mehr'"),150000)
+        self.assertEqual(self.value("SELECT SUM(credit_delta) FROM sister_mehr_ledger WHERE kind='customer_to_mehr'"),550000)
         self.assertEqual(self.value("SELECT SUM(shipping_toman) FROM sister_mold_daily_orders"),0)
         self.assertEqual(self.value("SELECT SUM(shipping_charge_toman) FROM sister_invoices"),75000)
         gross=3*120000+2*140000+4*130000
@@ -64,9 +64,62 @@ class MoldDailySaleTests(unittest.TestCase):
         business=next(r for r in business_sales_report(c,"mold",DAY,DAY) if r["business"]=="قالب")
         self.assertEqual(business["profit"],gross+75000-cost)
         cash=next(r for r in business_snapshot(c) if r["code"]=="mold")
-        # Owner receives 200k, pays post 75k; the 150k to Mehr stays in Mehr.
-        self.assertEqual(cash["known_net"],200000)
-        self.assertEqual(daily[0]["balance"],4*130000+30000-150000)
+        # Every NEW daily sale is customer-paid in full, once.
+        # Paying the CUSTOMER balance does not automatically pay the supplier.
+        self.assertEqual(cash["known_net"],685000)
+        self.assertEqual(daily[0]["balance"],0)
+        self.assertEqual(daily[1]["balance"],0)
+        self.assertEqual(self.value("SELECT SUM(amount) FROM sister_invoice_receipts"),1235000)
+
+    def test_manual_invoice_list_contains_only_manual_customer_documents(self):
+        from daily_sales_service.app import app
+        from daily_sales_service.sister_invoice_api import page_invoices
+        from daily_sales_service.sister_invoices import submit_invoice
+        d=save_daily_order(self.conn,DAY,"factory",
+            lines(large=(2,70000,120000,None)),shipping=10000,
+            request_key="daily-hidden",customer_name="خریدار فروش روزانه",
+            destination="mine")
+        m=submit_invoice(self.conn,"مشتری فاکتور دستی","",DAY,"factory",
+            {"بزرگ":{"qty":1,"purchase":70000,"sale":120000}},
+            "","manual-visible")
+        html=page_invoices(self.conn).body.decode("utf-8")
+        self.assertIn("مشتری فاکتور دستی",html)
+        self.assertNotIn("خریدار فروش روزانه",html)
+        self.assertNotIn("فاکتور #"+str(d)+" / خریدار فروش روزانه",html)
+        self.assertEqual(sales_report(self.conn,"mold",DAY,DAY)["orders"],2)
+        self.assertEqual(self.value(
+            "SELECT COUNT(*) FROM sister_invoice_receipts WHERE invoice_id=?",(d,)),1)
+        self.assertEqual(self.value(
+            "SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(d,)),250000)
+        self.assertEqual(self.value(
+            "SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(m,)),0)
+
+    def test_partial_daily_payment_rejected_without_creating_sale_or_ledger(self):
+        with self.assertRaisesRegex(ImportErrorDetail,"فروش روزانه تسویه‌شده"):
+            save_daily_order(self.conn,DAY,"factory",
+                lines(large=(2,70000,120000,None)),shipping=10000,
+                request_key="daily-partial-rejected",
+                initial_amount=120000)
+        self.assertEqual(self.value("SELECT COUNT(*) FROM sister_invoices"),0)
+        self.assertEqual(self.value("SELECT COUNT(*) FROM sister_mehr_ledger"),0)
+
+    def test_historical_daily_partial_is_never_rewritten_as_paid(self):
+        from daily_sales_service.sister_invoices import create_invoice,dispatch_invoice,record_receipt
+        iid=create_invoice(self.conn,"فروش روزانه قدیمی","",DAY,"factory",
+            {"بزرگ":{"qty":2,"purchase":70000,"sale":120000}}, "")
+        dispatch_invoice(self.conn,iid)
+        record_receipt(self.conn,iid,60000,"mine",DAY,"legacy-daily-partial")
+        self.conn.execute("""INSERT INTO sister_mold_daily_orders
+            (invoice_id,shipping_toman,request_key,created_at)
+            VALUES(?,?,?,?)""",(iid,0,"legacy-daily-tag",DAY))
+        daily=order_history(self.conn,DAY)
+        self.assertEqual(len(daily),1)
+        self.assertEqual(daily[0]["balance"],180000)
+        from daily_sales_service.app import app
+        from daily_sales_service.sister_invoice_api import page_invoices
+        self.assertNotIn("فروش روزانه قدیمی",page_invoices(self.conn).body.decode("utf-8"))
+        self.assertEqual(self.value(
+            "SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(iid,)),60000)
 
     def test_home_sale_deducts_selected_sku_only(self):
         c=self.conn
@@ -103,6 +156,8 @@ class MoldDailySaleTests(unittest.TestCase):
         import re
         html=daily_mold_page(self.conn,DAY).body.decode("utf-8")
         self.assertIn("var moneyRaw=function(value)",html)
+        self.assertNotIn('name="initial_amount"',html)
+        self.assertIn("این فروش با مشتری تسویه‌شده ثبت می‌شود",html)
         self.assertIn("Number(moneyRaw(field?field.value:\"\"))",html)
         self.assertIn(r"/[٬,\s\u00a0]/g",html)
         normal=lambda v: int(re.sub(r"[٬,\s\u00a0]", "", str(v).translate(
