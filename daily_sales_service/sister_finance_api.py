@@ -117,6 +117,19 @@ def open_invoice_balances(conn=Depends(conn_dep)):
     from .sister_purchases import suppliers
     from .calendar_jalali import label as jal_label
     rows=open_customer_invoices(conn)
+    # Historical daily-sale source documents are not manual customer invoices.
+    # Old partial entries have not been retroactively marked paid; retain a
+    # visible audit/reconciliation warning rather than inventing receipts.
+    daily_old=conn.execute("""SELECT COUNT(*),
+      COALESCE(SUM(MAX(0,
+        (SELECT COALESCE(SUM(l.qty*l.sale_unit),0)
+         FROM sister_invoice_lines l WHERE l.invoice_id=i.id)
+        + i.shipping_charge_toman
+        - (SELECT COALESCE(SUM(r.amount),0)
+           FROM sister_invoice_receipts r WHERE r.invoice_id=i.id))),0)
+      FROM sister_invoices i
+      JOIN sister_mold_daily_orders d ON d.invoice_id=i.id
+      WHERE i.is_void=0 AND i.status='dispatched'""").fetchone()
     supplier_rows=[x for x in suppliers(conn) if int(x["due"])>0]
     mehr=mehr_balance(conn)
     unallocated=conn.execute("""SELECT COALESCE(SUM(amount),0),COUNT(*)
@@ -130,7 +143,9 @@ def open_invoice_balances(conn=Depends(conn_dep)):
                  ("طلب خالص من از مه مهر",max(0,mehr["net"]),"تومان · در صورت مازاد نزد مه مهر"),
                  ("بدهی سایر تأمین‌کنندگان",sum(int(x["due"]) for x in supplier_rows),"تومان")])
     body+='<p class="m2-hint">ریز حساب مه مهر: کل بدهی خرید '+fmt(mehr["debt"])+' تومان؛ وجوه مشتری نزد مه مهر '+fmt(mehr["credit"])+' تومان. این دو مبلغ برای محاسبه مانده خالص فقط یک‌بار در مقابل هم قرار می‌گیرند.</p>'
-    body+='<section class="m2-card"><h3>فاکتورهای باز مشتریان</h3>'
+    if int(daily_old[1]):
+        body+='<div class="m2-msg">فروش‌های روزانه قدیمی، خارج از فاکتورهای دستی، '+fmt(int(daily_old[1]))+' تومان مانده ثبت‌شده دارند. این مبلغ نیازمند تطبیق سوابق است؛ خودکار دریافت یا پرداخت جدید ساخته نشده است.</div>'
+    body+='<section class="m2-card"><h3>فاکتورهای باز دستی مشتریان</h3>'
     if rows:
         body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>شماره</th><th>مشتری</th><th>تاریخ</th><th>جمع</th><th>دریافتی</th><th>مانده</th></tr></thead><tbody>'
         for r in rows[:200]:
