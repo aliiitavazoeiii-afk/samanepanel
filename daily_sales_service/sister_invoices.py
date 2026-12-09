@@ -462,6 +462,7 @@ def open_customer_invoices(conn,limit=None):
         FROM sister_invoices i
         JOIN sister_invoice_customers c ON c.id=i.customer_id
         WHERE i.status='dispatched' AND i.is_void=0
+          AND NOT EXISTS (SELECT 1 FROM sister_mold_daily_orders d WHERE d.invoice_id=i.id)
           AND COALESCE((SELECT SUM(l.qty*l.sale_unit)
                          FROM sister_invoice_lines l WHERE l.invoice_id=i.id),0)+i.shipping_charge_toman
               > COALESCE((SELECT SUM(r.amount)
