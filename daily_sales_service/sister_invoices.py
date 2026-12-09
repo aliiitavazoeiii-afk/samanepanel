@@ -231,9 +231,9 @@ def record_receipt(conn,invoice_id,amount,destination,paid_on,request_key,accoun
             ON c.id=i.customer_id WHERE i.id=?""",(int(invoice_id),)).fetchone()
         if not invoice:raise ImportErrorDetail("فاکتور پیدا نشد.")
         if invoice["is_void"]:raise ImportErrorDetail("فاکتور ابطال‌شده دریافت جدید نمی‌پذیرد.")
-        total=(conn.execute("""SELECT COALESCE(SUM(qty*sale_unit),0) FROM sister_invoice_lines WHERE invoice_id=?""",(invoice_id,)).fetchone()[0] or 0)+int(invoice["shipping_charge_toman"])
-        paid=conn.execute("SELECT COALESCE(SUM(amount),0) FROM sister_invoice_receipts WHERE invoice_id=?",(invoice_id,)).fetchone()[0]
-        if val+paid>total:raise ImportErrorDetail("پرداخت از مانده فاکتور بیشتر است.")
+        # Actual receipts may exceed the current invoice total (for example
+        # when a prior sale price is corrected). Preserve the real cash/check;
+        # reporting separates the excess as a customer liability, not profit.
         if conn.execute("SELECT 1 FROM sister_invoice_receipts WHERE request_key=?",(key,)).fetchone():
             raise ImportErrorDetail("این پرداخت قبلاً ثبت شده است.")
         cur=conn.execute("""INSERT INTO sister_invoice_receipts
@@ -795,30 +795,18 @@ def edit_invoice(conn,invoice_id,customer_name,phone,invoice_date,lines,notes,
         old_postage=int(inv["shipping_charge_toman"])
         new_postage=old_postage if shipping_charge is None else money(shipping_charge or 0)
         new_sales=sum(x["qty"]*x["sale_unit"] for x in next_lines)+new_postage
-        paid=sum(int(x["amount"]) for x in before["receipts"])
-        if new_sales<paid:
-            raise ImportErrorDetail("مبلغ جدید فاکتور از دریافتی ثبت‌شده کمتر است؛ اول دریافتی را اصلاح کن.")
+        # An invoice can be corrected below amounts already received.
+        # Receipts remain independent auditable documents. The excess is
+        # a customer credit, never a negative receivable or new sale.
         if inv["origin"]=="factory" and inv["status"]=="dispatched":
             old_cost=sum(int(x["qty"])*int(x["purchase_unit"]) for x in before["lines"])
             new_cost=sum(x["qty"]*x["purchase_unit"] for x in next_lines)
-            customer_to_mehr=sum(int(r["amount"]) for r in before["receipts"]
-                                 if r["destination"] in ("mehr","check_mehr"))
-            linked=int(conn.execute("""SELECT COALESCE(SUM(-l.debt_delta),0)
-                FROM sister_mehr_settlement_links a
-                JOIN sister_mehr_ledger l ON l.reference=a.reference
-                WHERE a.target_type='invoice' AND a.target_id=? AND l.kind='paid_to_mehr'""",
-                (iid,)).fetchone()[0])
-            # Mehr may already hold more customer cash than the old purchase
-            # cost, creating a genuine receivable for the owner. Increasing
-            # invoice quantity/cost must be allowed even if the new purchase
-            # cost remains below those already received amounts: the added
-            # purchase obligation simply reduces that receivable. Preserve
-            # earlier receipts and linked settlements without reposting them.
-            # Guard only cost reductions that undercut already assigned money.
-            if new_cost < old_cost and new_cost < customer_to_mehr+linked:
-                raise ImportErrorDetail("کاهش بهای خرید این فاکتور از مبلغ واریزی مشتری نزد مهر و تسویه‌های متصل کمتر می‌شود؛ اصلاح تسویه‌ها لازم است.")
-            if mehr_balance(conn)["debt"]+new_cost-old_cost<0:
-                raise ImportErrorDetail("به‌خاطر تهاترهای قبلی، بدهی مهر برای این اصلاح کافی نیست.")
+            # Do not cap a factual purchase-cost correction at the amounts
+            # previously paid by the customer or settled with Mehr.
+            # We post only the signed purchase-cost difference, preserving
+            # original receipts, offsets, and all targeted settlements.
+            # If credit now exceeds cost, it is a claim on Mehr, not
+            # a reason to rewrite a historic receipt or fabricate a refund.
         conn.execute("""INSERT INTO sister_invoice_customers(name,phone,created_at)
             VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET
             phone=CASE WHEN excluded.phone!='' THEN excluded.phone ELSE sister_invoice_customers.phone END""",
@@ -882,10 +870,8 @@ def edit_invoice_receipt(conn,invoice_id,receipt_id,amount,paid_on,notes,check_d
         if new_destination!=old_destination and receipt["account_id"] is not None:
             raise ImportErrorDetail("این دریافت به بانک مشخص وصل شده؛ تغییر دریافت‌کننده نیازمند تطبیق حساب بانکی است.")
 
-        total=sum(int(x["qty"])*int(x["sale_unit"]) for x in before["lines"])+int(before["invoice"]["shipping_charge_toman"])
-        others=sum(int(x["amount"]) for x in before["receipts"] if x["id"]!=rid)
-        if others+val>total:
-            raise ImportErrorDetail("جمع دریافتی‌ها نمی‌تواند از مبلغ فاکتور بیشتر شود.")
+        # A genuine corrected receipt may exceed invoice sale. The surplus
+        # belongs to the customer and must remain visible in finance reports.
         cheque=_date(check_date,allow_future=True) if new_destination=="check_mehr" else None
         if new_destination=="check_mehr" and not cheque:
             raise ImportErrorDetail("تاریخ چک لازم است.")
