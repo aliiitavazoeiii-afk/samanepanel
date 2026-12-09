@@ -50,6 +50,11 @@ def dashboard_snapshot(conn):
     ledger=mehr_balance(conn)
     docs=summarize_mehr_documents(mehr_open_items(conn),ledger)
     owner=owner_receipts_earmarked_for_mehr(conn)
+    # Split actually collected customer-funded purchase money from obligations
+    # that still depend on collecting an open customer invoice. This is a
+    # read-only operational split, NOT a reclassification of legal payables.
+    from .sister_mehr_invoice_report_v1 import summarize_invoice_report
+    invoice_cash=summarize_invoice_report(conn)
     missing=unallocated_summary(conn)
     return {
         "boxes":positions,
@@ -59,6 +64,12 @@ def dashboard_snapshot(conn):
             "invoice_excess_before_net":int(docs["invoice_excess"]),
             "owner_receipts_earmarked_before_settlement":int(owner["supplier_share_before_settlement"]),
             "customer_advances_draft_at_owner":int(owner["draft_customer_advances_at_owner"]),
+            "customer_funded_supplier_cash_before_unlinked":int(invoice_cash["cash_due_now_before_unlinked_settlement"]),
+            "supplier_commitment_awaiting_customer":int(invoice_cash["customer_funded_later"]),
+            "customer_funded_supplier_cash_verified":bool(invoice_cash["cash_due_now_verified"])
+              and int(invoice_cash["offset_unapplied"])==0,
+            "unlinked_supplier_payments":int(invoice_cash["unlinked_paid_to_mehr"]),
+            "unassigned_offset":int(invoice_cash["offset_unapplied"]),
         },
         "platform_receivables":platform_balances(conn),
         "unallocated_cash":missing,
