@@ -58,11 +58,12 @@ COPY core/tests_sister_sales.py /app/core/tests_sister_sales.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" manage.py test core.tests_sister_sales -v 2
 docker run --rm -i --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" - <<'PY'
-from django.urls import resolve
-from core import sister_sales
-from django.conf import settings
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django
 django.setup()
+from django.urls import resolve
+from core import sister_sales
 assert resolve("/invoices/15/receipts/3/delete/").func is sister_sales.invoice_receipt_delete_proxy
 print("DELETE_ROUTE_RESOLVES_OK")
 PY
@@ -86,6 +87,8 @@ ACTIVE=1
 dc up -d --force-recreate --no-build --no-deps web
 dc exec -T web python manage.py check
 dc exec -T web python - <<'PY'
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django
 django.setup()
 from django.urls import resolve
