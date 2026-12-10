@@ -149,7 +149,7 @@ class SalesChannelRoutesTest(SimpleTestCase):
         # Django's canonical relative action must reach this guarded proxy.
         req=RequestFactory().post("/sales/digikala/"+tail)
         req.user=SimpleNamespace(is_authenticated=True)
-        with override_settings():
+        with patch.dict("os.environ", {"SALES_ADMIN_PASSWORD":"test-only-secret-long-enough"}):
             with patch("core.sister_sales.http_request.build_opener") as opener:
                 class Reply:
                     status=303
