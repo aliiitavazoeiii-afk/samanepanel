@@ -57,7 +57,7 @@ COPY core/urls.py /app/core/urls.py
 COPY core/tests_sister_sales.py /app/core/tests_sister_sales.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" manage.py test core.tests_sister_sales -v 2
-docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" - <<'PY'
+docker run --rm -i --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" - <<'PY'
 from django.urls import resolve
 from core import sister_sales
 from django.conf import settings
