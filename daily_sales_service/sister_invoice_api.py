@@ -394,6 +394,23 @@ def supplier(conn=Depends(conn_dep)):
     from .sister_mehr_invoice_report_v1 import summarize_invoice_report
     report=summarize_invoice_report(conn)
     body='<h1>حساب من و مه مهر</h1><p class="m2-hint">تسویه فاکتور به فاکتور، فقط از پول وصول‌شده مشتری؛ خرید کالا برای خودم جدا حساب می‌شود.</p>'
+    # The external, agreed reference is a read-only historical comparison.
+    # It never replaces the official ledger, purchases or customer receipts.
+    from .mehr_agreed_reference_v1 import agreed_reference_snapshot
+    agreed=agreed_reference_snapshot(conn)
+    if agreed["valid"]:
+        body+='<section class="m2-card"><h3>مانده توافق‌شده با مه مهر (بدون سه فاکتور باز)</h3>'
+        body+='<strong class="m2-amount">'+fmt(agreed["agreed_base"])+'</strong><span class="m2-unit"> تومان · مرجع تطبیق ۱۸ آذر ۱۴۰۵</span>'
+        body+='<p class="m2-hint">این مبلغ براساس حسابی است که با مه مهر تطبیق داده‌ای؛ در دفتر کل دوباره ثبت نشده است.</p>'
+        body+='<div class="m2-finance-cards">'
+        body+='<div class="m2-card"><small>سهم مه مهر از پول سه فاکتور باز که نزد من است</small><strong>'+fmt(agreed["cash_at_owner_for_mehr"])+'</strong><span class="m2-unit">تومان · پیش از پرداخت جدید</span></div>'
+        body+='<div class="m2-card"><small>جمع مرجع و پول قابل تسویه بررسی‌شده</small><strong>'+fmt(agreed["illustrative_settlement_now"])+'</strong><span class="m2-unit">تومان · سناریوی محاسباتی، نه بدهی رسمی</span></div>'
+        body+='<div class="m2-card"><small>مانده فروش سه مشتری که هنوز وصول نشده</small><strong>'+fmt(agreed["customer_unreceived"])+'</strong><span class="m2-unit">تومان · پرداخت نشده</span></div>'
+        body+='<div class="m2-card"><small>پس از واریز مستقیم تمام مانده سه مشتری به مهر</small><strong>'+fmt(agreed["illustrative_after_direct_customer_collection"])+'</strong><span class="m2-unit">تومان · سناریوی آینده، نه واریزی انجام‌شده</span></div></div>'
+        body+='<p class="m2-hint">واش‌ماش ۲، تک ۲ و شرعی ۱ در سامانه ثبت شده‌اند، اما در صورت‌حساب مرجع مه مهر نیستند. ثبت‌ها و مانده رسمی دفتر کل بدون تغییر باقی می‌مانند.</p></section>'
+    else:
+        body+='<section class="m2-card"><h3>مانده توافقی تاریخی مه مهر</h3><p>۵۰٬۹۶۰٬۰۰۰ تومان · مرجع ۱۸ آذر ۱۴۰۵، بدون سه فاکتور باز</p>'
+        body+='<p class="m2-hint">بعد از تغییر حساب یا فاکتورها، این مرجع قدیمی دیگر برای محاسبه مانده قابل پرداخت به‌روز نیست؛ ابتدا تطبیق مجدد لازم است. دفتر کل دست‌نخورده مانده است.</p></section>'
     body+='<section class="m2-card"><h3>الان از پول مشتری چقدر باید به مه مهر بدهم؟</h3>'
     if report["cash_due_now_verified"]:
         body+='<strong class="m2-amount">'+fmt(report["cash_due_now_before_unlinked_settlement"])+'</strong><span class="m2-unit"> تومان، براساس دریافتی مشتری و تسویه‌های متصل به هر فاکتور</span>'
