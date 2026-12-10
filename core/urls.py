@@ -74,6 +74,7 @@ urlpatterns = [
     path("invoices/<int:invoice_id>/", sister_sales.invoice_proxy, name="sister_invoice_detail"),
     path("invoices/<int:invoice_id>/<str:action>/", sister_sales.invoice_proxy, name="sister_invoice_action"),
     path("invoices/<int:invoice_id>/receipts/<int:receipt_id>/edit/", sister_sales.invoice_receipt_edit_proxy, name="sister_invoice_receipt_edit"),
+    path("invoices/<int:invoice_id>/receipts/<int:receipt_id>/delete/", sister_sales.invoice_receipt_delete_proxy, name="sister_invoice_receipt_delete"),
     path("sales/calendar/", daily_views.sale_calendar, name="legacy_sale_calendar"),
     path("report/sales/", sister_sales_pages_v1.sales_report, name="sister_sales_report"),
     path("sales/digikala/", sister_sales.digikala_proxy, name="sister_sales_digikala"),
