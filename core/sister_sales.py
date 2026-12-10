@@ -230,13 +230,18 @@ def invoice_receipt_edit_proxy(request, invoice_id, receipt_id):
     return digikala_proxy(request, "invoices/"+str(invoice_id)+"/receipts/"+str(receipt_id)+"/edit")
 
 
+def invoice_receipt_delete_proxy(request, invoice_id, receipt_id):
+    """Forward authenticated, CSRF-protected invoice receipt deletion."""
+    return digikala_proxy(request, "invoices/"+str(invoice_id)+"/receipts/"+str(receipt_id)+"/delete")
+
+
 @login_required
 def digikala_proxy(request, tail=""):
-    if tail not in _ALLOWED and not re.fullmatch(r"invoices/\d+(?:/(?:dispatch|receipt|edit|date|cancel|origin|origin-home|receipts/\d+/edit))?",tail):
+    if tail not in _ALLOWED and not re.fullmatch(r"invoices/\d+(?:/(?:dispatch|receipt|edit|date|cancel|origin|origin-home|receipts/\d+/(?:edit|delete)))?",tail):
         return HttpResponse("مسیر نامعتبر است.", status=404)
     if request.method not in ("GET", "POST"):
         return HttpResponse("متد غیرمجاز است.", status=405)
-    if request.method == "POST" and tail not in _POST and not re.fullmatch(r"invoices/\d+/(?:dispatch|receipt|edit|date|cancel|origin-home|receipts/\d+/edit)",tail):
+    if request.method == "POST" and tail not in _POST and not re.fullmatch(r"invoices/\d+/(?:dispatch|receipt|edit|date|cancel|origin-home|receipts/\d+/(?:edit|delete))",tail):
         return HttpResponse("متد غیرمجاز است.", status=405)
     password = os.getenv("SALES_ADMIN_PASSWORD", "")
     if len(password) < 16:
