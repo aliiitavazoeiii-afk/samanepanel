@@ -1,0 +1,23 @@
+name: Django invoice receipt deletion proxy tests
+on:
+  push:
+    branches: [dia-darma-fresh]
+    paths:
+      - 'core/urls.py'
+      - 'core/sister_sales.py'
+      - 'core/tests_sister_sales.py'
+      - '.github/workflows/invoice-receipt-delete-proxy-v1.yml'
+  workflow_dispatch:
+jobs:
+  django-proxy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q core/urls.py core/sister_sales.py core/tests_sister_sales.py
+      - run: python manage.py test core.tests_sister_sales -v 2
