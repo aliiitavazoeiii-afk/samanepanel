@@ -139,6 +139,34 @@ class SalesChannelRoutesTest(SimpleTestCase):
             self.assertEqual(self.client.post(url).status_code,302)
         self.assertEqual(sister_sales.invoice_proxy.__name__,"invoice_proxy")
 
+    def test_invoice_receipt_delete_is_proxied_and_csrf_protected(self):
+        url="/invoices/15/receipts/3/delete/"
+        self.assertEqual(resolve(url).func,sister_sales.invoice_receipt_delete_proxy)
+        self.assertEqual(reverse("sister_invoice_receipt_delete",
+                         kwargs={"invoice_id":15,"receipt_id":3}),url)
+        self.assertEqual(self.client.post(url).status_code,302)
+        tail="invoices/15/receipts/3/delete"
+        # Django's canonical relative action must reach this guarded proxy.
+        req=RequestFactory().post("/sales/digikala/"+tail)
+        req.user=SimpleNamespace(is_authenticated=True)
+        with override_settings():
+            with patch("core.sister_sales.http_request.build_opener") as opener:
+                class Reply:
+                    status=303
+                    headers={"Location":"/daily-sales/invoices/15"}
+                    def __enter__(self):return self
+                    def __exit__(self,*args):return False
+                    def read(self,n):return b""
+                opener.return_value.open.return_value=Reply()
+                response=sister_sales.digikala_proxy(req,tail)
+                self.assertEqual(response.status_code,303)
+                self.assertEqual(response["Location"],"/invoices/15/")
+                forwarded=opener.return_value.open.call_args.args[0]
+                self.assertEqual(forwarded.get_method(),"POST")
+                self.assertIn("/daily-sales/"+tail,forwarded.full_url)
+        self.assertEqual(sister_sales.public_redirect_location(
+            "/daily-sales/invoices/15"),"/invoices/15/")
+
     def test_factory_origin_correction_route_requires_auth_and_post_allowlist(self):
         self.assertEqual(reverse("sister_invoice_origins"),"/invoices/origins/")
         self.assertEqual(resolve("/invoices/origins/").func,sister_sales.digikala_proxy)
