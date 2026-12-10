@@ -4,6 +4,7 @@ from pathlib import Path
 from daily_sales_service.engine import init_db
 from daily_sales_service.sister_invoices import create_invoice,dispatch_invoice,record_receipt
 from daily_sales_service.mehr_agreed_reference_v1 import agreed_reference_snapshot
+from daily_sales_service.app import app
 from daily_sales_service.sister_invoice_api import supplier
 
 class ReferenceTests(unittest.TestCase):
