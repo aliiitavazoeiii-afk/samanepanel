@@ -64,6 +64,16 @@ CREATE TABLE IF NOT EXISTS sister_invoice_audit (
 );
 CREATE INDEX IF NOT EXISTS idx_sister_invoice_audit_invoice ON sister_invoice_audit(invoice_id,id);
 CREATE INDEX IF NOT EXISTS idx_sister_receipt_invoice ON sister_invoice_receipts(invoice_id);
+CREATE TABLE IF NOT EXISTS sister_invoice_receipt_deletions (
+ receipt_id INTEGER PRIMARY KEY,
+ invoice_id INTEGER NOT NULL REFERENCES sister_invoices(id),
+ original_request_key TEXT NOT NULL UNIQUE,
+ deletion_request_key TEXT NOT NULL UNIQUE,
+ old_receipt_json TEXT NOT NULL,
+ reason TEXT NOT NULL,
+ deleted_at TEXT NOT NULL,
+ reversal_reference TEXT
+);
 CREATE TABLE IF NOT EXISTS sister_invoice_submission_keys (
  request_key TEXT PRIMARY KEY, invoice_id INTEGER NOT NULL UNIQUE REFERENCES sister_invoices(id),
  created_at TEXT NOT NULL
@@ -234,13 +244,18 @@ def record_receipt(conn,invoice_id,amount,destination,paid_on,request_key,accoun
         # Actual receipts may exceed the current invoice total (for example
         # when a prior sale price is corrected). Preserve the real cash/check;
         # reporting separates the excess as a customer liability, not profit.
-        if conn.execute("SELECT 1 FROM sister_invoice_receipts WHERE request_key=?",(key,)).fetchone():
+        if (conn.execute("SELECT 1 FROM sister_invoice_receipts WHERE request_key=?",(key,)).fetchone()
+            or conn.execute("SELECT 1 FROM sister_invoice_receipt_deletions WHERE original_request_key=?",(key,)).fetchone()):
             raise ImportErrorDetail("این پرداخت قبلاً ثبت شده است.")
+        # A deleted receipt ID is permanently reserved in the archive. Reusing
+        # it could collide with its immutable supplier and bank references.
+        rid=int(conn.execute("""SELECT MAX(
+            COALESCE((SELECT MAX(id) FROM sister_invoice_receipts),0),
+            COALESCE((SELECT MAX(receipt_id) FROM sister_invoice_receipt_deletions),0))""").fetchone()[0])+1
         cur=conn.execute("""INSERT INTO sister_invoice_receipts
-          (invoice_id,amount,destination,account_id,paid_on,check_date,notes,request_key,created_at)
-          VALUES (?,?,?,?,?,?,?,?,?)""",(invoice_id,val,destination,int(account_id) if destination=="mine" and account_id else None,
+          (id,invoice_id,amount,destination,account_id,paid_on,check_date,notes,request_key,created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?)""",(rid,invoice_id,val,destination,int(account_id) if destination=="mine" and account_id else None,
           day,cheque,_text(notes),key,now()))
-        rid=cur.lastrowid
         if destination=="mine":
             # An unidentified receiving bank is NOT silently assigned to any account.
             # Finance shows it separately as unallocated cash; receipt is still auditable.
@@ -924,6 +939,96 @@ def edit_invoice_receipt(conn,invoice_id,receipt_id,amount,paid_on,notes,check_d
         raise
 
 
+def delete_invoice_receipt(conn,invoice_id,receipt_id,expected_version,request_key,reason):
+    """Remove a wrongly-entered receipt and reverse its financial effect once.
+
+    Archive the complete original receipt and snapshot audit within one
+    transaction; never erase supplier ledger history or supplier settlements.
+    Real payments should be edited, not deleted. Existing invoice sales and
+    stock never change.
+    """
+    key=_text(request_key,100)
+    reason=_text(reason,350)
+    if not key:raise ImportErrorDetail("شناسه حذف واریزی لازم است.")
+    if len(reason)<3:raise ImportErrorDetail("دلیل حذف واریزی اشتباه را بنویس.")
+    try:
+        iid=int(invoice_id);rid=int(receipt_id);version=int(expected_version)
+    except (TypeError,ValueError):
+        raise ImportErrorDetail("شماره فاکتور، دریافت یا نسخه نامعتبر است.")
+    if iid<=0 or rid<=0:raise ImportErrorDetail("شماره فاکتور یا دریافت نامعتبر است.")
+    audit_key="receipt-delete:"+key
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        before=_invoice_snapshot(conn,iid)
+        invoice=before["invoice"]
+        if int(invoice["is_void"]):
+            raise ImportErrorDetail("فاکتور ابطال‌شده قابل اصلاح نیست.")
+        if int(invoice["version"])!=version:
+            raise ImportErrorDetail("فاکتور بعد از باز شدن صفحه تغییر کرده؛ صفحه را تازه‌سازی کن.")
+        receipt=next((r for r in before["receipts"] if int(r["id"])==rid),None)
+        if receipt is None:
+            raise ImportErrorDetail("این واریزی وجود ندارد یا قبلاً حذف شده است.")
+        if (conn.execute("SELECT 1 FROM sister_invoice_audit WHERE request_key=?",(audit_key,)).fetchone()
+            or conn.execute("SELECT 1 FROM sister_invoice_receipt_deletions WHERE receipt_id=? OR deletion_request_key=?",(rid,audit_key)).fetchone()):
+            raise ImportErrorDetail("این واریزی قبلاً حذف شده است.")
+        amount=int(receipt["amount"])
+        ref="invoice-receipt:"+str(rid)
+        bank=list(conn.execute("""SELECT id,kind,amount_toman,account_id,cancelled_at
+            FROM sister_finance_movements WHERE reference=?""",(ref,)))
+        active_bank=[b for b in bank if b["cancelled_at"] is None]
+        ledger=conn.execute("""SELECT kind,debt_delta,credit_delta FROM sister_mehr_ledger
+            WHERE reference=?""",(ref,)).fetchone()
+        reversal_ref=None
+        if receipt["destination"]=="mine":
+            # A receipt once reclassified from Mehr may have a historical
+            # zero-credit ledger entry; do not rewrite that history.
+            if ledger is not None and (int(ledger["debt_delta"])!=0 or int(ledger["credit_delta"])!=0):
+                raise ImportErrorDetail("سند مه مهر برای این دریافت با مقصد فعلی مطابقت ندارد.")
+            if receipt["account_id"] is not None:
+                if (len(active_bank)!=1 or active_bank[0]["kind"]!="receipt"
+                    or int(active_bank[0]["amount_toman"])!=amount
+                    or int(active_bank[0]["account_id"])!=int(receipt["account_id"])):
+                    raise ImportErrorDetail("گردش بانک متصل به این واریزی مطابقت ندارد؛ حذف متوقف شد.")
+                movement=conn.execute("""UPDATE sister_finance_movements SET cancelled_at=?
+                    WHERE id=? AND cancelled_at IS NULL""",(now(),active_bank[0]["id"]))
+                if movement.rowcount!=1:
+                    raise ImportErrorDetail("ابطال گردش بانکی ناموفق بود.")
+            elif active_bank:
+                raise ImportErrorDetail("برای این واریزی، گردش بانک غیرمنتظره پیدا شد.")
+        elif receipt["destination"] in ("mehr","check_mehr"):
+            if active_bank:
+                raise ImportErrorDetail("این واریزی به مه مهر دارای گردش بانکی غیرمنتظره است.")
+            if (ledger is None or ledger["kind"]!="customer_to_mehr"
+                or int(ledger["debt_delta"])!=0 or int(ledger["credit_delta"])!=amount):
+                raise ImportErrorDetail("سند واریزی مه مهر با رسید مطابقت ندارد؛ حذف متوقف شد.")
+            if int(mehr_balance(conn)["credit"])<amount:
+                raise ImportErrorDetail("این واریزی با تهاترها یا تسویه‌های قبلی مه مهر ارتباط دارد؛ قبل از حذف باید تطبیق شود.")
+            reversal_ref="invoice-receipt-void:"+str(rid)
+            _ledger(conn,today(),0,-amount,"customer_to_mehr_reversal",reversal_ref,
+                    "برگشت ثبت اشتباه واریزی فاکتور #"+str(iid)+"؛ "+reason)
+        else:
+            raise ImportErrorDetail("مقصد دریافتی نامعتبر است.")
+        conn.execute("""INSERT INTO sister_invoice_receipt_deletions
+            (receipt_id,invoice_id,original_request_key,deletion_request_key,
+             old_receipt_json,reason,deleted_at,reversal_reference)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (rid,iid,receipt["request_key"],audit_key,
+             json.dumps(receipt,ensure_ascii=False,sort_keys=True),
+             reason,now(),reversal_ref))
+        deleted=conn.execute("""DELETE FROM sister_invoice_receipts
+            WHERE invoice_id=? AND id=?""",(iid,rid))
+        if deleted.rowcount!=1:
+            raise ImportErrorDetail("حذف واریزی انجام نشد.")
+        conn.execute("UPDATE sister_invoices SET version=version+1 WHERE id=?",(iid,))
+        after=_invoice_snapshot(conn,iid)
+        _audit_invoice(conn,iid,"receipt_edit",before,after,audit_key)
+        conn.execute("COMMIT")
+        return rid
+    except Exception:
+        if conn.in_transaction:conn.execute("ROLLBACK")
+        raise
+
+
 def cancel_invoice(conn,invoice_id,request_key,expected_version):
     """Reverses one invoice exactly once; preserves lines and audit trail.
 
@@ -967,7 +1072,10 @@ def cancel_invoice(conn,invoice_id,request_key,expected_version):
 
 
 def invoice_audit(conn,invoice_id):
-    return [dict(r) for r in conn.execute("""SELECT id,action,created_at
+    return [dict(r) for r in conn.execute("""SELECT id,
+         CASE WHEN request_key LIKE 'receipt-delete:%'
+              THEN 'receipt_delete' ELSE action END AS action,
+         created_at
          FROM sister_invoice_audit WHERE invoice_id=? ORDER BY id DESC""",(int(invoice_id),))]
 
 
