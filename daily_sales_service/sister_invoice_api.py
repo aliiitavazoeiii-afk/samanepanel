@@ -10,7 +10,7 @@ from .master_v2_ui import page_with_style
 from .calendar_jalali import label as jal_label
 from .sister_invoices import (SIZES,create_invoice,submit_invoice,dispatch_invoice,record_receipt,
     receive_purchase,settlement,mehr_balance,mehr_open_items,invoices,invoice_detail,
-    edit_invoice,edit_invoice_date,correct_invoice_origin_to_home,edit_invoice_receipt,cancel_invoice,invoice_audit,
+    edit_invoice,edit_invoice_date,correct_invoice_origin_to_home,edit_invoice_receipt,delete_invoice_receipt,cancel_invoice,invoice_audit,
     correct_invoice_origins_to_factory)
 
 router=APIRouter()
@@ -388,6 +388,17 @@ def receipt_edit_post(invoice_id:int,receipt_id:int,amount:str=Form(...),paid_on
     return RedirectResponse(ROOT+"/invoices/"+str(invoice_id),status_code=303)
 
 
+@router.post(ROOT+"/invoices/{invoice_id}/receipts/{receipt_id}/delete")
+def receipt_delete_post(invoice_id:int,receipt_id:int,
+                        request_key:str=Form(...),version:int=Form(...),
+                        reason:str=Form(...),conn=Depends(conn_dep)):
+    try:
+        delete_invoice_receipt(conn,invoice_id,receipt_id,version,request_key,reason)
+    except (ImportErrorDetail,ValueError,TypeError) as exc:
+        return form_error(exc,"invoices/"+str(invoice_id))
+    return RedirectResponse(ROOT+"/invoices/"+str(invoice_id),status_code=303)
+
+
 @router.get(ROOT+"/invoices/mehr")
 def supplier(conn=Depends(conn_dep)):
     """Single compact report; invoice details are listed at /invoices."""
@@ -534,6 +545,11 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
             if r["destination"]=="check_mehr":
                 body+='<div><label>تاریخ چک</label><input type="date" name="check_date" value="'+e(r["check_date"])+'" required></div>'
             body+='</div><button class="m2-btn" onclick="return confirm(\'اصلاح مبلغ دریافت ثبت شود؟\')">ذخیره اصلاح دریافتی</button></form></details>'
+            body+='<details><summary>حذف این واریزی اشتباه</summary><form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/receipts/'+str(r["id"])+'/delete">'
+            body+='<input type="hidden" name="request_key" value="'+token()+'"><input type="hidden" name="version" value="'+str(inv["version"])+'">'
+            body+='<p class="m2-hint">فقط وقتی این دریافت اشتباه ثبت شده و در واقع پولی دریافت نشده، حذفش کن. مبلغ '+fmt(r["amount"])+' تومان از دریافتی این فاکتور کم می‌شود؛ اثر مه مهر یا بانک نیز همراه با سابقه اصلاح می‌شود.</p>'
+            body+='<div><label>دلیل حذف</label><input name="reason" maxlength="350" minlength="3" required placeholder="مثلاً ثبت تکراری واریزی"></div>'
+            body+='<button class="m2-btn" style="background:#803640;color:#fff!important" onclick="return confirm(\'این واریزی اشتباه از حساب فاکتور حذف شود؟ اثر مالی ثبت‌شده هم اصلاح خواهد شد.\')">تأیید حذف واریزی</button></form></details>'
     if not inv["is_void"]:
         body+='<form method="post" action="'+ROOT+'/invoices/'+str(invoice_id)+'/receipt"><input type="hidden" name="request_key" value="'+token()+'"><div class="m2-fields">'
         body+='<div><label>مبلغ (تومان)</label><input type="number" min="1" name="amount" required></div>'
@@ -554,7 +570,7 @@ def detail(invoice_id:int,conn=Depends(conn_dep)):
     if history:
         body+='<section class="m2-card"><h3>تاریخچه اصلاحات</h3>'
         for entry in history:
-            body+='<p>'+e(entry["created_at"])+' — '+e({"edit":"ویرایش فاکتور","cancel":"ابطال فاکتور","receipt_edit":"اصلاح دریافتی"}.get(entry["action"],entry["action"]))+'</p>'
+            body+='<p>'+e(entry["created_at"])+' — '+e({"edit":"ویرایش فاکتور","cancel":"ابطال فاکتور","receipt_edit":"اصلاح دریافتی","receipt_delete":"حذف واریزی اشتباه"}.get(entry["action"],entry["action"]))+'</p>'
         body+='</section>'
     return page_with_style("جزئیات فاکتور",body)
 
