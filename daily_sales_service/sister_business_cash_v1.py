@@ -111,6 +111,17 @@ def _rows(conn,code,opening_date=None,until=None):
         yield (r["paid_on"],-int(r["amount_toman"]),
                "هزینه جاری" if r["kind"]=="expense" else "تسویه تأمین‌کننده",
                "outgoing:"+str(r["id"]))
+    # Shared three-business postage is a single outgoing with three exact
+    # allocated portions. Legacy shared postage remains unallocated.
+    for r in conn.execute("""SELECT o.id,o.paid_on,a.amount_toman
+       FROM sister_outgoing_split_allocations a
+       JOIN sister_manual_outgoings o ON o.id=a.outgoing_id
+       WHERE a.business_code=? AND o.kind='expense' AND o.category='post'
+         AND o.cancelled_at IS NULL AND o.paid_on>? AND o.paid_on<=?""",
+       (code,cut,top)):
+        if int(r["amount_toman"])>0:
+            yield (r["paid_on"],-int(r["amount_toman"]),
+                   "سهم پست مشترک سه کسب‌وکار","shared-post:"+str(r["id"])+":"+code)
     for r in conn.execute("""SELECT * FROM sister_business_cash_operations
        WHERE business_code=? AND cancelled_at IS NULL
        AND movement_date>? AND movement_date<=?""",(code,cut,top)):
