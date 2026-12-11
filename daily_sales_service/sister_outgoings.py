@@ -43,6 +43,14 @@ CREATE INDEX IF NOT EXISTS idx_sister_manual_outgoings_date
   ON sister_manual_outgoings(paid_on,id);
 CREATE INDEX IF NOT EXISTS idx_sister_manual_outgoings_supplier
   ON sister_manual_outgoings(linked_supplier_id,cancelled_at);
+CREATE TABLE IF NOT EXISTS sister_outgoing_split_allocations (
+ outgoing_id INTEGER NOT NULL REFERENCES sister_manual_outgoings(id),
+ business_code TEXT NOT NULL CHECK(business_code IN ('darma','bodyguard','mold')),
+ amount_toman INTEGER NOT NULL CHECK(amount_toman>=0),
+ PRIMARY KEY(outgoing_id,business_code)
+);
+CREATE INDEX IF NOT EXISTS idx_sister_split_outgoing_business
+ ON sister_outgoing_split_allocations(business_code,outgoing_id);
 """
 
 def ensure_schema(conn):
@@ -65,12 +73,13 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
     remains an explicit unmatched supplier advance, never silently settled.
     """
     from .sister_business_cash_v1 import validate_business
-    # A shared postal payment spans all businesses and must not be
-    # assigned to an arbitrary brand cashbox.
-    shared_post=(str(business_code or "").strip()=="shared")
-    if shared_post:
+    requested_business=str(business_code or "").strip()
+    # Historical 'shared' entries are left unchanged and unallocated.
+    shared_post=requested_business=="shared"
+    split_three=requested_business=="three_post"
+    if shared_post or split_three:
         if str(purpose).strip()!="expense:post":
-            raise ImportErrorDetail("پرداخت مشترک فقط برای پست/ارسال مجاز است.")
+            raise ImportErrorDetail("تقسیم هزینه سه کسب‌وکار فقط برای پست/ارسال مجاز است.")
         business_code=None
     else:
         business_code=validate_business(business_code)
@@ -116,6 +125,14 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
           (kind,category,party_title,linked_supplier_id,amount_toman,paid_on,item_description,notes,request_key,created_at,business_code)
           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
           (kind,category,title,linked,value,day,item,note,key,now(),business_code))
+        if split_three:
+            # One expense document, three per-business shares; never three
+            # outgoing documents or a second global post expense.
+            base,extra=divmod(value,3)
+            for idx,code in enumerate(("darma","bodyguard","mold")):
+                conn.execute("""INSERT INTO sister_outgoing_split_allocations
+                    (outgoing_id,business_code,amount_toman) VALUES (?,?,?)""",
+                    (int(cur.lastrowid),code,base+(1 if idx<extra else 0)))
         conn.execute("COMMIT")
         return int(cur.lastrowid)
     except Exception:
@@ -138,6 +155,25 @@ def cancel_outgoing(conn,identifier):
 def outgoing_history(conn,limit=150):
     return [dict(row) for row in conn.execute("""SELECT * FROM sister_manual_outgoings
         ORDER BY id DESC LIMIT ?""",(int(limit),))]
+
+def split_post_expenses_by_business(conn,start=None,end=None):
+    """Active three-business post allocations, with optional inclusive dates."""
+    condition=""
+    args=[]
+    if start is not None:
+        condition+=" AND o.paid_on>=?"
+        args.append(start)
+    if end is not None:
+        condition+=" AND o.paid_on<=?"
+        args.append(end)
+    return {r["business_code"]:int(r["amount"]) for r in conn.execute("""
+        SELECT a.business_code,COALESCE(SUM(a.amount_toman),0) AS amount
+        FROM sister_outgoing_split_allocations a
+        JOIN sister_manual_outgoings o ON o.id=a.outgoing_id
+        WHERE o.kind='expense' AND o.category='post'
+          AND o.cancelled_at IS NULL""" +condition+"""
+        GROUP BY a.business_code""",args)}
+
 
 def expense_total(conn):
     return int(conn.execute("""SELECT COALESCE(SUM(amount_toman),0)
