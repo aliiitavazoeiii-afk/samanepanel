@@ -80,7 +80,7 @@ def page_payments(conn):
     for code,label in BUSINESSES:
         body+='<option value="'+e(code)+'">'+e(label)+'</option>'
     body+='<option value="three_post">هر سه بیزینس (دارما، بادیگارد، هولدر) — پست</option>'
-    body+='<option value="shared">پست مشترک قدیمی (بدون تخصیص)</option></select></div></div>'
+    body+='</select></div></div>'
     body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
     body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
     body+='<div class="m2-fields">'
