@@ -79,7 +79,8 @@ def page_payments(conn):
     body+='<option value="">انتخاب کسب‌وکار</option>'
     for code,label in BUSINESSES:
         body+='<option value="'+e(code)+'">'+e(label)+'</option>'
-    body+='<option value="shared">پست مشترک همه کسب‌وکارها</option></select></div></div>'
+    body+='<option value="three_post">هر سه بیزینس (دارما، بادیگارد، هولدر) — پست</option>'
+    body+='<option value="shared">پست مشترک قدیمی (بدون تخصیص)</option></select></div></div>'
     body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
     body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
     body+='<div class="m2-fields">'
@@ -94,14 +95,14 @@ def page_payments(conn):
     body+='<div><label>توضیحات بیشتر (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش، نام فروشنده یا توضیح تکمیلی"></div>'
     body+='</div><div style="margin-top:16px"><button class="m2-btn" type="submit">ثبت این پرداخت</button></div>'
     body+='</div></div></form>'
-    body+='<p class="m2-hint">پست مشترک به هیچ برند به‌صورت حدسی نسبت داده نمی‌شود؛ در هزینه‌های عمومی یک بار ثبت می‌شود. هزینه‌های دیگر متعلق به کسب‌وکار انتخابی‌اند.</p>'
+    body+='<p class="m2-hint">«هر سه بیزینس» هزینه پست را در یک سند ثبت و مبلغ را به سه سهم مساوی بین دارما، بادیگارد و هولدر تقسیم می‌کند. دیا شامل این گزینه نیست. سایر هزینه‌ها فقط به بیزینس انتخاب‌شده تعلق دارند.</p>'
     body+='</section>'
     body+=r'''<script>(function(){
       var f=document.getElementById("business-outgoing-form");
       if(!f)return;
       var biz=f.elements["business_code"],panel=document.getElementById("business-outgoing-details"),
           title=document.getElementById("business-outgoing-title");
-      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان",shared:"پست مشترک همه کسب‌وکارها"};
+      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان",three_post:"هر سه بیزینس",shared:"پست مشترک قدیمی"};
       var required=["business-outgoing-purpose","business-outgoing-item","business-outgoing-amount","business-outgoing-day"];
       function sync(){
         var chosen=!!names[biz.value];
@@ -111,9 +112,9 @@ def page_payments(conn):
         required.forEach(function(id){document.getElementById(id).disabled=!chosen;});
         var purpose=document.getElementById("business-outgoing-purpose");
         Array.from(purpose.options).forEach(function(opt){
-           opt.disabled=(biz.value==="shared" && !!opt.value && opt.value!=="expense:post");
+           opt.disabled=((biz.value==="shared" || biz.value==="three_post") && !!opt.value && opt.value!=="expense:post");
         });
-        if(biz.value==="shared")purpose.value="expense:post";
+        if(biz.value==="shared" || biz.value==="three_post")purpose.value="expense:post";
       }
       biz.addEventListener("change",sync);
       sync();
@@ -124,14 +125,15 @@ def page_payments(conn):
         expenses=dict(EXPENSES)
         for r in rows:
             cat=r.get("business_code")
-            label=("پست مشترک همه کسب‌وکارها" if cat is None and r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]") else BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته"))
+            splits=conn.execute("SELECT business_code,amount_toman FROM sister_outgoing_split_allocations WHERE outgoing_id=? ORDER BY business_code",(r["id"],)).fetchall()
+            label=("هر سه بیزینس: دارما، بادیگارد، هولدر" if splits else ("پست مشترک قدیمی (تخصیص‌نیافته)" if cat is None and r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]") else BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته")))
             purpose=expenses.get(r["category"],"پرداخت تأمین‌کننده از سوابق قدیمی")
-            body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+'</td><td>'+e(purpose)+'</td><td>'+e(r.get("item_description") or "—")+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
+            body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+(' · '+ ' / '.join(e(BUSINESS_NAMES.get(x["business_code"],x["business_code"]))+': '+fmt(x["amount_toman"]) for x in splits) if splits else '')+'</td><td>'+e(purpose)+'</td><td>'+e(r.get("item_description") or "—")+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
             if r["cancelled_at"]:
                 body+='ابطال‌شده'
             else:
                 body+='<form method="post" action="'+ROOT+'/finance/outgoings/cancel"><input type="hidden" name="outgoing_id" value="'+str(r["id"])+'"><button class="m2-finance-cancel" onclick="return confirm(\'این پرداخت ابطال شود؟\')">ابطال</button></form>'
-            if r.get("business_code") is None and not r["cancelled_at"] and not (r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]")):
+            if r.get("business_code") is None and not r["cancelled_at"] and not splits and not (r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]")):
                 body+='<form method="post" action="'+ROOT+'/finance/business-cash/classify" class="m2-fields">'
                 body+='<input type="hidden" name="request_key" value="'+_form_token()+'"><input type="hidden" name="source" value="outgoing"><input type="hidden" name="source_id" value="'+str(r["id"])+'">'
                 body+=_business_select()+'<button class="m2-btn" type="submit">تخصیص سند قدیمی</button></form>'
