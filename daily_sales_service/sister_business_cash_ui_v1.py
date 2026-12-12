@@ -79,7 +79,7 @@ def page_payments(conn):
     body+='<option value="">انتخاب کسب‌وکار</option>'
     for code,label in BUSINESSES:
         body+='<option value="'+e(code)+'">'+e(label)+'</option>'
-    body+='<option value="three_post">هر سه بیزینس (دارما، بادیگارد، هولدر) — پست</option>'
+    body+='<option value="three_post">هر سه بیزینس (دارما، بادیگارد، هولدر)</option>'
     body+='</select></div></div>'
     body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
     body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
@@ -95,14 +95,14 @@ def page_payments(conn):
     body+='<div><label>توضیحات بیشتر (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش، نام فروشنده یا توضیح تکمیلی"></div>'
     body+='</div><div style="margin-top:16px"><button class="m2-btn" type="submit">ثبت این پرداخت</button></div>'
     body+='</div></div></form>'
-    body+='<p class="m2-hint">«هر سه بیزینس» هزینه پست را در یک سند ثبت و مبلغ را به سه سهم مساوی بین دارما، بادیگارد و هولدر تقسیم می‌کند. دیا شامل این گزینه نیست. سایر هزینه‌ها فقط به بیزینس انتخاب‌شده تعلق دارند.</p>'
+    body+='<p class="m2-hint">«هر سه بیزینس» هر هزینه جاری را یک بار ثبت و مبلغ آن را سه قسمت مساوی بین دارما، بادیگارد و هولدر تقسیم می‌کند؛ دیا شامل این گزینه نیست. انتخاب تکی فقط از همان بیزینس کم می‌کند. هزینه پست نیز یکی از هزینه‌های جاری است.</p>'
     body+='</section>'
     body+=r'''<script>(function(){
       var f=document.getElementById("business-outgoing-form");
       if(!f)return;
       var biz=f.elements["business_code"],panel=document.getElementById("business-outgoing-details"),
           title=document.getElementById("business-outgoing-title");
-      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان",three_post:"هر سه بیزینس",shared:"پست مشترک قدیمی"};
+      var names={dia:"دیا",darma:"دارما",bodyguard:"بادیگارد",mold:"قالب / نوبنیان",three_post:"هر سه بیزینس"};
       var required=["business-outgoing-purpose","business-outgoing-item","business-outgoing-amount","business-outgoing-day"];
       function sync(){
         var chosen=!!names[biz.value];
@@ -112,9 +112,9 @@ def page_payments(conn):
         required.forEach(function(id){document.getElementById(id).disabled=!chosen;});
         var purpose=document.getElementById("business-outgoing-purpose");
         Array.from(purpose.options).forEach(function(opt){
-           opt.disabled=((biz.value==="shared" || biz.value==="three_post") && !!opt.value && opt.value!=="expense:post");
+           opt.disabled=(biz.value==="shared" && !!opt.value && opt.value!=="expense:post");
         });
-        if(biz.value==="shared" || biz.value==="three_post")purpose.value="expense:post";
+        if(biz.value==="shared")purpose.value="expense:post";
       }
       biz.addEventListener("change",sync);
       sync();
