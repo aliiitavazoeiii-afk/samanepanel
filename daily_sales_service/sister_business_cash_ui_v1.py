@@ -87,6 +87,8 @@ def page_payments(conn):
     body+='<div><label>۲. بابت چی؟</label><select name="purpose" id="business-outgoing-purpose" required disabled>'
     body+='<option value="">نوع هزینه را انتخاب کن</option>'
     for code,label in EXPENSES:
+        if code=="post":
+            continue  # Postal costs use the ordinary current-expense category.
         body+='<option value="expense:'+e(code)+'">'+e(label)+'</option>'
     body+='</select></div>'
     body+='<div><label>۳. چی خریدی یا چه خدمتی گرفتی؟</label><input name="item_description" id="business-outgoing-item" maxlength="220" placeholder="مثلاً ۵۰ عدد کارتن ارسال یا هزینه پیک" required disabled></div>'
