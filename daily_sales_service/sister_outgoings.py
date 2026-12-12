@@ -74,12 +74,17 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
     """
     from .sister_business_cash_v1 import validate_business
     requested_business=str(business_code or "").strip()
-    # Historical 'shared' entries are left unchanged and unallocated.
+    # Historical shared postage stays unallocated; the new three-way option
+    # splits ANY operating expense, but never supplier debt settlements.
     shared_post=requested_business=="shared"
-    split_three=requested_business=="three_post"
-    if shared_post or split_three:
+    split_three=requested_business in ("three_post","three")
+    if split_three:
+        if not str(purpose).strip().startswith("expense:"):
+            raise ImportErrorDetail("هر سه بیزینس فقط برای هزینه‌های جاری قابل انتخاب است.")
+        business_code=None
+    elif shared_post:
         if str(purpose).strip()!="expense:post":
-            raise ImportErrorDetail("تقسیم هزینه سه کسب‌وکار فقط برای پست/ارسال مجاز است.")
+            raise ImportErrorDetail("پرداخت مشترک قدیمی فقط برای پست مجاز است.")
         business_code=None
     else:
         business_code=validate_business(business_code)
@@ -127,7 +132,7 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
           (kind,category,title,linked,value,day,item,note,key,now(),business_code))
         if split_three:
             # One expense document, three per-business shares; never three
-            # outgoing documents or a second global post expense.
+            # outgoing documents or a duplicate global expense.
             base,extra=divmod(value,3)
             for idx,code in enumerate(("darma","bodyguard","mold")):
                 conn.execute("""INSERT INTO sister_outgoing_split_allocations
@@ -156,8 +161,8 @@ def outgoing_history(conn,limit=150):
     return [dict(row) for row in conn.execute("""SELECT * FROM sister_manual_outgoings
         ORDER BY id DESC LIMIT ?""",(int(limit),))]
 
-def split_post_expenses_by_business(conn,start=None,end=None):
-    """Active three-business post allocations, with optional inclusive dates."""
+def split_expenses_by_business(conn,start=None,end=None):
+    """Active three-business operating expense allocations, inclusive dates."""
     condition=""
     args=[]
     if start is not None:
@@ -170,9 +175,13 @@ def split_post_expenses_by_business(conn,start=None,end=None):
         SELECT a.business_code,COALESCE(SUM(a.amount_toman),0) AS amount
         FROM sister_outgoing_split_allocations a
         JOIN sister_manual_outgoings o ON o.id=a.outgoing_id
-        WHERE o.kind='expense' AND o.category='post'
+        WHERE o.kind='expense'
           AND o.cancelled_at IS NULL""" +condition+"""
         GROUP BY a.business_code""",args)}
+
+
+# Backward compatibility for older read-only reports.
+split_post_expenses_by_business=split_expenses_by_business
 
 
 def expense_total(conn):
