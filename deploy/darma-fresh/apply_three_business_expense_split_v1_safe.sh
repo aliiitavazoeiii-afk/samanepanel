@@ -79,10 +79,16 @@ with tempfile.TemporaryDirectory() as t:
  ensure_schema(c)
  assert c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
  assert c.execute("SELECT 1 FROM sqlite_master WHERE name='sister_outgoing_split_allocations'").fetchone()
+ import re
  html=page_payments(c).body.decode()
- assert 'value="three_post"' in html
- assert 'value="shared"' not in html
- assert 'value="expense:post"' not in html
+ business=re.search(r'<select\\b[^>]*id="business-outgoing-business"[^>]*>(.*?)</select>',html,re.S)
+ purpose=re.search(r'<select\\b[^>]*id="business-outgoing-purpose"[^>]*>(.*?)</select>',html,re.S)
+ assert business is not None,"MISSING_BUSINESS_SELECTOR"
+ assert purpose is not None,"MISSING_PURPOSE_SELECTOR"
+ assert '<option value="three_post">' in business.group(1),"MISSING_THREE_BUSINESS_CHOICE"
+ assert '<option value="shared">' not in business.group(1),"OLD_SHARED_CHOICE_STILL_VISIBLE"
+ assert '<option value="expense:post">' not in purpose.group(1),"POST_STILL_A_SEPARATE_CHOICE"
+ print("PAYMENT_FORM_BUSINESS_AND_EXPENSE_CHOICES_OK")
  assert finance_home(conn=c).status_code==200
  assert all_sales(conn=c).status_code==200
  assert isinstance(dashboard_snapshot(c)["boxes"],list)
@@ -115,9 +121,15 @@ from daily_sales_service.sister_finance_api import finance_home,all_sales
 c=sqlite3.connect("file:/data/sales.sqlite3?mode=ro",uri=True)
 c.row_factory=sqlite3.Row
 assert c.execute("SELECT 1 FROM sqlite_master WHERE name='sister_outgoing_split_allocations'").fetchone()
+import re
 html=page_payments(c).body.decode()
-assert 'value="three_post"' in html
-assert 'value="expense:post"' not in html
+business=re.search(r'<select\\b[^>]*id="business-outgoing-business"[^>]*>(.*?)</select>',html,re.S)
+purpose=re.search(r'<select\\b[^>]*id="business-outgoing-purpose"[^>]*>(.*?)</select>',html,re.S)
+assert business is not None,"MISSING_BUSINESS_SELECTOR_LIVE"
+assert purpose is not None,"MISSING_PURPOSE_SELECTOR_LIVE"
+assert '<option value="three_post">' in business.group(1),"MISSING_THREE_BUSINESS_CHOICE_LIVE"
+assert '<option value="shared">' not in business.group(1),"OLD_SHARED_CHOICE_STILL_VISIBLE_LIVE"
+assert '<option value="expense:post">' not in purpose.group(1),"POST_STILL_A_SEPARATE_CHOICE_LIVE"
 assert finance_home(conn=c).status_code==200
 assert all_sales(conn=c).status_code==200
 print("THREE_BUSINESS_EXPENSE_LIVE_UI_OK")
