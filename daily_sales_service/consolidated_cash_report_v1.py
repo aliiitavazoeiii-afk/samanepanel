@@ -23,6 +23,8 @@ def dashboard_snapshot(conn):
               AND business_code IS NOT NULL
             GROUP BY business_code"""):
         expenses[r["business_code"]]=int(r["amount"])
+    from .sister_outgoings import split_post_expenses_by_business
+    split_post=split_post_expenses_by_business(conn)
     shared_post=int(conn.execute("""SELECT COALESCE(SUM(amount_toman),0)
             FROM sister_manual_outgoings
             WHERE kind='expense' AND category='post'
@@ -34,7 +36,7 @@ def dashboard_snapshot(conn):
         sale=sales.get(LABEL_BY_CODE[code])
         gross=int(sale["gross"]) if sale else 0
         profit=sale["profit"] if sale else 0
-        exp=expenses.get(code,0)
+        exp=expenses.get(code,0)+split_post.get(code,0)
         positions.append({
             **pos,
             "gross_sales":gross,
