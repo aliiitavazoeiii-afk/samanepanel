@@ -102,6 +102,17 @@ def _rows(conn,code,opening_date=None,until=None):
        AND cancelled_at IS NULL AND movement_date>? AND movement_date<=?""",
        (code,cut,top)):
         yield (r["movement_date"],int(r["amount_toman"]),"واریزی پلتفرم","platform:"+str(r["id"]))
+    # Auto-allocated DigiKala payouts: one receipt, one proportional share
+    # per business, never counted again via a single-business receipt code.
+    for r in conn.execute("""SELECT r.id,r.movement_date,a.amount_toman
+        FROM sister_platform_receipt_allocations a
+        JOIN sister_unallocated_receipts r ON r.id=a.receipt_id
+        WHERE a.business_code=? AND r.cancelled_at IS NULL
+          AND r.movement_date>? AND r.movement_date<=?""",(code,cut,top)):
+        if int(r["amount_toman"])>0:
+            yield (r["movement_date"],int(r["amount_toman"]),
+                   "دریافتی دیجی‌کالا طبق سهم فروش دوره",
+                   "auto-platform:"+str(r["id"])+":"+code)
     # Operating costs and supplier settlements: one outgoing document, one
     # cash movement. These must NOT be re-subtracted from profit as COGS.
     for r in conn.execute("""SELECT id,kind,category,paid_on,amount_toman FROM
