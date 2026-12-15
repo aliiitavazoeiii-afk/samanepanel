@@ -27,28 +27,44 @@ def page_receipts(conn):
     body+='<input type="hidden" name="request_key" value="'+_form_token()+'">'
     body+='<div><label>این واریزی متعلق به کدام کسب‌وکار است؟</label><select name="business_code" required>'
     body+='<option value="all_businesses">مشترک بین کسب‌وکارها (بدون تقسیم حدسی)</option>'
+    body+='<option value="auto_sales">تقسیم خودکار دیجی‌کالا بر اساس فروش دوره تسویه</option>'
     for code,label in BUSINESSES:
         body+='<option value="'+e(code)+'">'+e(label)+'</option>'
     body+='</select></div>'
+    body+='<div id="receipt-sales-period" hidden><p class="m2-hint">بازه فروشهایی را وارد کن که این واریزی دیجی‌کالا بابت آنهاست؛ نه تاریخ واریز. مبنا فروش خالص پس از کارمزد است. اگر محصول نامشخص باشد، ثبت این حالت متوقف می‌شود.</p>'
+    body+='<div><label>شروع دوره فروش مربوط به تسویه</label><input id="receipt-period-from" name="period_from" type="date"></div>'
+    body+='<div><label>پایان دوره فروش مربوط به تسویه</label><input id="receipt-period-to" name="period_to" type="date"></div></div>'
     body+='<div><label>دریافت از چه پلتفرمی؟</label><select name="party_id" required>'
     body+='<option value="">انتخاب پلتفرم</option>'
     for p in platforms:
         balance=bals[p["code"]]
-        body+='<option value="'+str(p["id"])+'">'+e(p["title"])+' (مانده طلب '+fmt(balance["outstanding"])+' تومان)</option>'
+        body+='<option value="'+str(p["id"])+'" data-code="'+e(p["code"])+'">'+e(p["title"])+' (مانده طلب '+fmt(balance["outstanding"])+' تومان)</option>'
     body+='</select></div>'
+    body+='<script>(function(){var f=document.querySelector("form[action=\\"'+ROOT+'/finance/receipts/add\\"]");if(!f)return;'
+    body+='var b=f.elements["business_code"],p=f.elements["party_id"],d=document.getElementById("receipt-sales-period"),a=document.getElementById("receipt-period-from"),z=document.getElementById("receipt-period-to");'
+    body+='function sync(){var auto=b.value==="auto_sales";d.hidden=!auto;a.required=z.required=auto;for(var o of p.options){if(o.value&&o.dataset.code!=="digikala")o.disabled=auto;}if(auto&&p.selectedOptions.length&&p.selectedOptions[0].disabled)p.value="";}'
+    body+='b.addEventListener("change",sync);sync();})();</script>'
     body+='<div><label>مبلغ دریافتی (تومان)</label><input name="amount" type="number" min="1" required></div>'
     body+='<div><label>تاریخ دریافت</label><input name="paid_on" type="date" value="'+today()+'" required></div>'
     body+='<div><label>شماره پیگیری</label><input name="reference" maxlength="100"></div>'
     body+='<div><label>توضیحات</label><input name="note" maxlength="500" placeholder="مثلاً تسویه دیجی‌کالا بابت فروش دیا"></div>'
     body+='<div><button class="m2-btn">ثبت دریافتی پلتفرم</button></div></form>'
-    body+='<p class="m2-hint">دریافتی مشترک در حساب پلتفرم ثبت می‌شود، اما تا تعیین سهم کسب‌وکارها به صندوق اختصاصی هیچ‌کدام اضافه نمی‌شود. دریافت مشتریان فاکتورهای قالب را فقط در خود فاکتور ثبت کن.</p>'
+    body+='<p class="m2-hint">در حالت «خودکار»، مبلغ واقعی واریزی متناسب با فروش خالص هر کسب‌وکار در دوره مشخص تقسیم و در همان تاریخ واریز وارد صندوق‌ها می‌شود؛ فروش دوباره ثبت نمی‌شود. حالت مشترک بدون تقسیم هم باقی مانده است. دریافتی فاکتور قالب را فقط در همان فاکتور ثبت کن.</p>'
     body+='</section>'
     body+='<section class="m2-card m2-finance-section"><h3>ریز دریافتی‌های پلتفرم</h3>'
     if rows:
         body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>کسب‌وکار</th><th>پلتفرم</th><th>مبلغ</th><th>پیگیری / شرح</th><th>عملیات</th></tr></thead><tbody>'
         for r in rows:
             label=("مشترک بین کسب‌وکارها" if r.get("business_code")=="all_businesses"
-                   else BUSINESS_NAMES.get(r.get("business_code"),"قدیمی / تخصیص‌نیافته"))
+                   else ("خودکار از فروش دوره" if r.get("business_code")=="auto_sales"
+                         else BUSINESS_NAMES.get(r.get("business_code"),"قدیمی / تخصیص‌نیافته")))
+            allocated=conn.execute("""SELECT business_code,amount_toman,period_from,period_to
+                 FROM sister_platform_receipt_allocations WHERE receipt_id=? ORDER BY business_code""",
+                 (r["id"],)).fetchall()
+            if allocated:
+                label+=" · "+" / ".join(BUSINESS_NAMES.get(a["business_code"],a["business_code"])
+                    +": "+fmt(a["amount_toman"]) for a in allocated)
+                label+=" · دوره "+str(allocated[0]["period_from"])+" تا "+str(allocated[0]["period_to"])
             body+='<tr><td>'+jlabel(r["movement_date"])+'</td><td>'+e(label)+'</td><td>'+e(r["party_title"])+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["note"] or r["reference"] or "—")+'</td><td>'
             if r["cancelled_at"]:body+='ابطال‌شده'
             else:
