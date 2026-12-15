@@ -6,7 +6,7 @@ from daily_sales_service.engine import init_db, ImportErrorDetail
 from daily_sales_service.sister_finance_bankless_v1 import record_receipt,received_total,receipt_history,cancel_receipt
 from daily_sales_service.sister_finance_logic import platform_balances
 from daily_sales_service.sister_business_cash_v1 import business_snapshot
-from daily_sales_service.sister_business_cash_ui_v1 import page_receipts
+from daily_sales_service.sister_shared_receipts_ui_v1 import page_receipts
 from daily_sales_service.effective_costs import today
 
 class SharedPlatformReceiptTests(unittest.TestCase):
