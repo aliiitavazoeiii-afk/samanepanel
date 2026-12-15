@@ -24,6 +24,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_unallocated_receipts_reference
  WHERE reference IS NOT NULL AND cancelled_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_unallocated_receipts_party_date
  ON sister_unallocated_receipts(party_id,movement_date);
+CREATE TABLE IF NOT EXISTS sister_platform_receipt_allocations (
+ receipt_id INTEGER NOT NULL REFERENCES sister_unallocated_receipts(id),
+ business_code TEXT NOT NULL CHECK(business_code IN ('dia','darma','bodyguard','mold')),
+ amount_toman INTEGER NOT NULL CHECK(amount_toman>=0),
+ period_from TEXT NOT NULL,
+ period_to TEXT NOT NULL,
+ net_sales_basis_toman INTEGER NOT NULL CHECK(net_sales_basis_toman>=0),
+ PRIMARY KEY(receipt_id,business_code)
+);
+CREATE INDEX IF NOT EXISTS idx_platform_allocation_business
+ ON sister_platform_receipt_allocations(business_code,receipt_id);
 """
 
 def ensure_schema(conn):
@@ -49,15 +60,17 @@ def received_total(conn):
         SELECT COALESCE(SUM(amount_toman),0)
         FROM sister_unallocated_receipts WHERE cancelled_at IS NULL""").fetchone()[0])
 
-def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note="",business_code=""):
+def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note="",business_code="",period_from="",period_to=""):
     from .sister_finance_logic import PLATFORM_KEYS,platform_balances
     from .sister_business_cash_v1 import validate_business
     # A payout can come from a known platform while covering multiple
     # businesses. Keep it as an explicit, unallocated business share until
     # a documented business breakdown exists. Never divide it by guesswork.
     business_code=(str(business_code).strip()
-                   if str(business_code).strip()=="all_businesses"
+                   if str(business_code).strip() in ("all_businesses","auto_sales")
                    else validate_business(business_code))
+    if business_code=="auto_sales" and (not period_from or not period_to):
+        raise ImportErrorDetail("برای تقسیم خودکار، ابتدا بازه فروش تسویه دیجی‌کالا را وارد کن.")
     val=money(amount)
     if val<=0:
         raise ImportErrorDetail("مبلغ دریافتی باید بزرگ‌تر از صفر باشد.")
@@ -92,6 +105,11 @@ def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note=""
                AND kind='receipt' AND reference=? AND cancelled_at IS NULL""",
                (pid,reference)).fetchone():
                 raise ImportErrorDetail("شماره پیگیری تکراری است؛ دریافتی دوباره ثبت نشد.")
+        if business_code=="auto_sales" and party["code"]!="digikala":
+            raise ImportErrorDetail("تقسیم خودکار فعلاً فقط برای فروش‌های دیجی‌کالا فعال است.")
+        from .sister_platform_receipt_allocation_v1 import allocation_plan
+        plan=(allocation_plan(conn,party["code"],val,period_from,period_to,pid)
+              if business_code=="auto_sales" else None)
         balance=platform_balances(conn)[party["code"]]["outstanding"]
         if val>balance:
             raise ImportErrorDetail(
@@ -100,6 +118,14 @@ def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note=""
         row=conn.execute("""INSERT INTO sister_unallocated_receipts
            (party_id,amount_toman,movement_date,reference,note,request_key,created_at,business_code)
            VALUES(?,?,?,?,?,?,?,?)""",(pid,val,day,reference,note,key,now(),business_code))
+        if plan is not None:
+            for code,share in plan["shares"].items():
+                if not share:
+                    continue
+                conn.execute("""INSERT INTO sister_platform_receipt_allocations
+                    (receipt_id,business_code,amount_toman,period_from,period_to,net_sales_basis_toman)
+                    VALUES(?,?,?,?,?,?)""",
+                    (int(row.lastrowid),code,share,plan["from"],plan["to"],plan["net_sales"][code]))
         conn.execute("COMMIT")
         return int(row.lastrowid)
     except Exception:
