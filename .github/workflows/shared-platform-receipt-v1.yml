@@ -1,0 +1,22 @@
+name: Shared cross-business marketplace receipt tests
+on:
+  push:
+    branches: [dia-darma-fresh]
+    paths:
+      - 'daily_sales_service/sister_finance_bankless_v1.py'
+      - 'daily_sales_service/sister_business_cash_ui_v1.py'
+      - 'tests/test_shared_platform_receipt_v1.py'
+      - '.github/workflows/shared-platform-receipt-v1.yml'
+  workflow_dispatch:
+jobs:
+  shared-receipt:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m unittest discover -s tests -p test_shared_platform_receipt_v1.py -v
