@@ -40,7 +40,7 @@ BEFORE="$(control)"
 echo "SOURCE_FINANCIAL_HASHES_BEFORE=$BEFORE"
 git fetch origin dia-darma-fresh
 git merge --ff-only origin/dia-darma-fresh
-for f in daily_sales_service/sister_finance_bankless_v1.py daily_sales_service/sister_business_cash_ui_v1.py tests/test_shared_platform_receipt_v1.py;do
+for f in daily_sales_service/sister_finance_bankless_v1.py daily_sales_service/sister_shared_receipts_ui_v1.py deploy/darma-fresh/patch_shared_receipt_route_v1.py tests/test_shared_platform_receipt_v1.py;do
  test -s "$f" || { echo "STOP_MISSING_FILE=$f";exit 1; }
 done
 docker image tag "$BASE" dia-darma-fresh-receipts-base:local
@@ -49,8 +49,10 @@ docker build --pull=false --network none -f - -t "$CANDIDATE" . <<'DOCKERFILE'
 FROM dia-darma-fresh-receipts-base:local
 WORKDIR /app
 COPY daily_sales_service/sister_finance_bankless_v1.py /app/daily_sales_service/sister_finance_bankless_v1.py
-COPY daily_sales_service/sister_business_cash_ui_v1.py /app/daily_sales_service/sister_business_cash_ui_v1.py
+COPY daily_sales_service/sister_shared_receipts_ui_v1.py /app/daily_sales_service/sister_shared_receipts_ui_v1.py
+COPY deploy/darma-fresh/patch_shared_receipt_route_v1.py /tmp/patch_shared_receipt_route_v1.py
 COPY tests/test_shared_platform_receipt_v1.py /app/tests/test_shared_platform_receipt_v1.py
+RUN python /tmp/patch_shared_receipt_route_v1.py && rm /tmp/patch_shared_receipt_route_v1.py
 DOCKERFILE
 docker run --rm --network none --read-only --tmpfs /tmp --entrypoint python "$CANDIDATE" -m unittest discover -s /app/tests -p test_shared_platform_receipt_v1.py -v
 docker run --rm -i --network none --read-only --tmpfs /tmp \
@@ -58,7 +60,7 @@ docker run --rm -i --network none --read-only --tmpfs /tmp \
  --entrypoint python "$CANDIDATE" - <<'PY'
 import re,sqlite3
 from daily_sales_service.app import app
-from daily_sales_service.sister_business_cash_ui_v1 import page_receipts
+from daily_sales_service.sister_shared_receipts_ui_v1 import page_receipts
 from daily_sales_service.sister_finance_logic import platform_balances
 c=sqlite3.connect("file:/backup/sales.sqlite3?mode=ro&immutable=1",uri=True)
 c.row_factory=sqlite3.Row
