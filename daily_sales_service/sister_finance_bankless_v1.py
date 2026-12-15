@@ -52,7 +52,12 @@ def received_total(conn):
 def record_receipt(conn,party_id,amount,paid_on,request_key,reference="",note="",business_code=""):
     from .sister_finance_logic import PLATFORM_KEYS,platform_balances
     from .sister_business_cash_v1 import validate_business
-    business_code=validate_business(business_code)
+    # A payout can come from a known platform while covering multiple
+    # businesses. Keep it as an explicit, unallocated business share until
+    # a documented business breakdown exists. Never divide it by guesswork.
+    business_code=(str(business_code).strip()
+                   if str(business_code).strip()=="all_businesses"
+                   else validate_business(business_code))
     val=money(amount)
     if val<=0:
         raise ImportErrorDetail("مبلغ دریافتی باید بزرگ‌تر از صفر باشد.")
