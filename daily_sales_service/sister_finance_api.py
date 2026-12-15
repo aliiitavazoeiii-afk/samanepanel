@@ -224,9 +224,12 @@ def finance_movements(section:str="receipt",conn=Depends(conn_dep)):
 def post_bankless_receipt(party_id:str=Form(...),amount:str=Form(...),
                            paid_on:str=Form(...),request_key:str=Form(...),
                            reference:str=Form(""),note:str=Form(""),
-                           business_code:str=Form(""),conn=Depends(conn_dep)):
+                           business_code:str=Form(""),
+                           period_from:str=Form(""),period_to:str=Form(""),
+                           conn=Depends(conn_dep)):
     try:
-        record_receipt(conn,party_id,amount,paid_on,request_key,reference,note,business_code)
+        record_receipt(conn,party_id,amount,paid_on,request_key,reference,note,
+                       business_code,period_from,period_to)
     except (ImportErrorDetail,ValueError,TypeError) as exc:
         return error_page(exc,"finance/movements?section=receipt")
     return RedirectResponse(ROOT+"/finance/movements?section=receipt",status_code=303)
