@@ -95,7 +95,7 @@ dc up -d --force-recreate --no-build --no-deps sister-digikala
 dc exec -T sister-digikala python - <<'PY'
 import sqlite3
 from daily_sales_service.app import app
-from daily_sales_service.sister_business_cash_ui_v1 import page_receipts
+from daily_sales_service.sister_shared_receipts_ui_v1 import page_receipts
 c=sqlite3.connect("file:/data/sales.sqlite3?mode=ro",uri=True)
 c.row_factory=sqlite3.Row
 assert '<option value="all_businesses">' in page_receipts(c).body.decode()
