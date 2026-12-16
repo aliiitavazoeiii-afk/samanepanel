@@ -28,7 +28,18 @@ section=s.find('    settings={r["business_code"]:dict(r) for r in conn.execute("
 nextsection=s.find("    body+='<section class=\"m2-card m2-finance-section\"><h3>ثبت آورده مالک، برگشت وجه یا برداشت</h3>'",section)
 if section<0 or nextsection<0 or section>=nextsection:
     raise SystemExit("STOP_UNEXPECTED_OPENING_BALANCE_FORM")
-s=s[:section]+'''    body+='<p class="m2-hint">تاریخ شروع صندوق همان اولین تاریخ گردش ثبت‌شده است. تعریف دستی مانده اولیه از این نمای صندوق حذف شده؛ سوابق افتتاحیه احتمالی قبلی تغییر نمی‌کنند.</p>'
-'''+s[nextsection:]
+# Keep the pre-existing opening/reserve functionality for legacy users,
+# but put it in an optional, closed section. It is NOT needed for the new
+# from-first-entry figures. No existing settings are mutated.
+block=s[section:nextsection]
+first='''    body+='<section class="m2-card m2-finance-section"><h3>تعریف مانده افتتاحیه و مبلغ کنارگذاشته‌شده</h3>' '''
+if first.strip() not in block or "    body+='</section>'" not in block:
+    raise SystemExit("STOP_CANNOT_PRESERVE_OPTIONAL_OPENING_FORM")
+block=block.replace(first.strip(),'''    body+='<details class="m2-card m2-finance-section"><summary>تنظیمات اختیاری برای تطبیق موجودی بانکی و ذخیره تعهدات</summary>' ''',1)
+block=block.replace("    body+='</section>'","    body+='</details>'",1)
+block=block.replace(
+    "مانده افتتاحیه یعنی پول واقعی متعلق به کسب‌وکار در پایان تاریخ انتخاب‌شده.",
+    "این بخش اختیاری است و برای دیدن مانده از شروع ثبت‌ها لازم نیست. مانده افتتاحیه فقط برای تطبیق تاریخی است.")
+s=s[:section]+block+s[nextsection:]
 path.write_text(s,encoding="utf-8")
 print("RECORDED_CASH_UI_PATCH_OK")
