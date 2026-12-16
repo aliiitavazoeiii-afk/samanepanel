@@ -22,9 +22,9 @@ start=s.find("def page_cashbox(conn):")
 if start<0 or s.count("def page_cashbox(conn):")!=1:
     raise SystemExit("STOP_CASHBOX_PAGE_NOT_FOUND")
 intro='''    body+='<p class="m2-hint">فروش، سود، طلب دیجی‌کالا و صندوق نقدی یکسان نیستند. ثبت مانده افتتاحیه باید از شمارش واقعی پول باشد و فقط یک‌بار انجام می‌شود.</p>' '''
-if intro.strip() not in s[start:]:
+if intro.rstrip() not in s[start:]:
     raise SystemExit("STOP_UNEXPECTED_CASHBOX_INTRO")
-s=s.replace(intro.strip(),'''    body+='<p class="m2-hint">این گزارش از اولین دریافت و پرداخت ثبت‌شده محاسبه می‌شود؛ نیازی به وارد کردن مانده اولیه نیست. موجودی ثبت‌شده با پول قابل برداشت پس از تعهدات یکسان نیست.</p>' ''',1)
+s=s.replace(intro.rstrip(),'''    body+='<p class="m2-hint">این گزارش از اولین دریافت و پرداخت ثبت‌شده محاسبه می‌شود؛ نیازی به وارد کردن مانده اولیه نیست. موجودی ثبت‌شده با پول قابل برداشت پس از تعهدات یکسان نیست.</p>' ''',1)
 start=s.find("def page_cashbox(conn):")
 section=s.find('    settings={r["business_code"]:dict(r) for r in conn.execute("SELECT * FROM sister_business_cash_settings")}',start)
 nextsection=s.find("    body+='<section class=\"m2-card m2-finance-section\"><h3>ثبت آورده مالک، برگشت وجه یا برداشت</h3>'",section)
@@ -35,9 +35,9 @@ if section<0 or nextsection<0 or section>=nextsection:
 # from-first-entry figures. No existing settings are mutated.
 block=s[section:nextsection]
 first='''    body+='<section class="m2-card m2-finance-section"><h3>تعریف مانده افتتاحیه و مبلغ کنارگذاشته‌شده</h3>' '''
-if first.strip() not in block or "    body+='</section>'" not in block:
+if first.rstrip() not in block or "    body+='</section>'" not in block:
     raise SystemExit("STOP_CANNOT_PRESERVE_OPTIONAL_OPENING_FORM")
-block=block.replace(first.strip(),'''    body+='<details class="m2-card m2-finance-section"><summary>تنظیمات اختیاری برای تطبیق موجودی بانکی و ذخیره تعهدات</summary>' ''',1)
+block=block.replace(first.rstrip(),'''    body+='<details class="m2-card m2-finance-section"><summary>تنظیمات اختیاری برای تطبیق موجودی بانکی و ذخیره تعهدات</summary>' ''',1)
 block=block.replace("    body+='</section>'","    body+='</details>'",1)
 block=block.replace(
     "مانده افتتاحیه یعنی پول واقعی متعلق به کسب‌وکار در پایان تاریخ انتخاب‌شده.",
