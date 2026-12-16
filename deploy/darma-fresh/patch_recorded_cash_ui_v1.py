@@ -1,8 +1,10 @@
 """Change only DISPLAY of existing finance cashbox. Does not post any ledger,
 alter any source data, or change the validated withdrawal rules.
 """
+import os
 from pathlib import Path
-path=Path("/app/daily_sales_service/sister_business_cash_ui_v1.py")
+path=Path(os.environ.get("RECORDED_CASH_UI_TARGET",
+                 "/app/daily_sales_service/sister_business_cash_ui_v1.py"))
 s=path.read_text(encoding="utf-8")
 head="def _summaries(conn):"
 after="def page_payments(conn):"
