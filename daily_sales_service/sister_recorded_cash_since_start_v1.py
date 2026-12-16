@@ -30,13 +30,15 @@ def recorded_cash_summary_html(conn):
             FROM sister_unallocated_receipts
             WHERE cancelled_at IS NULL
               AND (business_code IS NULL OR business_code='all_businesses')""").fetchone()
+    has_split=conn.execute("""SELECT 1 FROM sqlite_master
+             WHERE type='table' AND name='sister_outgoing_split_allocations'""").fetchone()
+    split_filter=(" AND NOT EXISTS (SELECT 1 FROM sister_outgoing_split_allocations a"
+                  " WHERE a.outgoing_id=o.id)" if has_split else "")
     unallocated_out=conn.execute("""SELECT COUNT(*) AS n,
             COALESCE(SUM(amount_toman),0) AS total
             FROM sister_manual_outgoings o
-            WHERE cancelled_at IS NULL AND business_code IS NULL
-              AND NOT EXISTS (
-                  SELECT 1 FROM sister_outgoing_split_allocations a
-                  WHERE a.outgoing_id=o.id)""").fetchone()
+            WHERE o.cancelled_at IS NULL AND o.business_code IS NULL"""
+            +split_filter).fetchone()
     legacy=conn.execute("""SELECT COUNT(*) AS n
              FROM sister_finance_movements
              WHERE kind='receipt' AND cancelled_at IS NULL""").fetchone()
