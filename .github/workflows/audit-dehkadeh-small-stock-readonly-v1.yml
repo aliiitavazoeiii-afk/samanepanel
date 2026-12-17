@@ -21,7 +21,7 @@ jobs:
         run: |
           export SALES_DB_PATH="$(mktemp -d)/test.sqlite3"
           python -c 'from daily_sales_service.engine import init_db;from daily_sales_service.app import app;import os;init_db(os.environ["SALES_DB_PATH"]).close()'
-          python deploy/darma-fresh/audit_dehkadeh_and_small_mold_readonly_v1.py > /tmp/audit.log
+          PYTHONPATH="$PWD" python deploy/darma-fresh/audit_dehkadeh_and_small_mold_readonly_v1.py > /tmp/audit.log
           grep -Fq "READ_ONLY_AUDIT_BEGIN" /tmp/audit.log
           grep -Fq "READ_ONLY_AUDIT_END" /tmp/audit.log
           grep -Fq "SMALL_MOLD_ALL_SKUS" /tmp/audit.log
