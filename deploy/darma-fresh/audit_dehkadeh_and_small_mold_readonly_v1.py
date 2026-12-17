@@ -2,9 +2,9 @@
 Use with: docker compose -f compose.fresh.yml exec -T sister-digikala python - < this_file
 No inserts, updates, migrations, schema changes, or commits.
 """
-import sqlite3
+import sqlite3,os
 
-DB="file:/data/sales.sqlite3?mode=ro"
+DB="file:"+os.environ.get("SALES_DB_PATH","/data/sales.sqlite3")+"?mode=ro"
 c=sqlite3.connect(DB,uri=True)
 c.row_factory=sqlite3.Row
 c.execute("PRAGMA query_only=ON")
