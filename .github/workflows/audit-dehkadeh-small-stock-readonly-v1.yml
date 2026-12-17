@@ -1,0 +1,28 @@
+name: Read-only Dehkadeh invoice and small mold audit validation
+on:
+  push:
+    branches: [dia-darma-fresh]
+    paths:
+      - 'deploy/darma-fresh/audit_dehkadeh_and_small_mold_readonly_v1.py'
+      - '.github/workflows/audit-dehkadeh-small-stock-readonly-v1.yml'
+  workflow_dispatch:
+jobs:
+  audit-read-only:
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m py_compile deploy/darma-fresh/audit_dehkadeh_and_small_mold_readonly_v1.py
+      - name: Run audit on disposable CI test database
+        run: |
+          export SALES_DB_PATH="$(mktemp -d)/test.sqlite3"
+          python -c 'from daily_sales_service.engine import init_db;from daily_sales_service.app import app;import os;init_db(os.environ["SALES_DB_PATH"]).close()'
+          python deploy/darma-fresh/audit_dehkadeh_and_small_mold_readonly_v1.py > /tmp/audit.log
+          grep -Fq "READ_ONLY_AUDIT_BEGIN" /tmp/audit.log
+          grep -Fq "READ_ONLY_AUDIT_END" /tmp/audit.log
+          grep -Fq "SMALL_MOLD_ALL_SKUS" /tmp/audit.log
+          cat /tmp/audit.log
