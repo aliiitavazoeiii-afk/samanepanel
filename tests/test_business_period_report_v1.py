@@ -44,7 +44,7 @@ class BusinessPeriodReportTests(unittest.TestCase):
 
     def test_month_half_year_and_year_period_boundaries(self):
         self.assertEqual(period_dates("month","1405","10"),
-                         ("2026-12-22","2027-01-19"))
+                         ("2026-12-22","2027-01-20"))
         self.assertEqual(period_dates("half","1405",half="1"),
                          ("2026-03-21","2026-09-22"))
         self.assertEqual(period_dates("half","1405",half="2"),
