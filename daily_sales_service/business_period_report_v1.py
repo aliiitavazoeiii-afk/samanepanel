@@ -204,7 +204,9 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
             _add_line(by_code[code], row)
         else:
             unmapped_rows += 1
-    expense_rows, shared_rows = _expenses(conn, start, end)
+    # Operating expenses are tagged to businesses, not sale channels.
+    # Never assign a business-wide expense to a selected single channel.
+    expense_rows, shared_rows = _expenses(conn, start, end) if not channel else ([], [])
     for paid_on, code, amount in expense_rows:
         if code not in by_code or business and code != business:
             continue
