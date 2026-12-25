@@ -78,6 +78,7 @@ def capital_report(as_of:str="",saved:str="",conn=Depends(conn_dep)):
     view=dashboard_snapshot(conn)
     body='<h1>صندوق و سرمایه کسب‌وکارها</h1>'
     body+='<p class="m2-hint">نمای یکپارچه چهار کسب‌وکار؛ اعداد صندوق تا امروز، فروش و سود از ابتدای ثبت در همین پنل. بازه‌های تکراری ماهانه اینجا نمایش داده نمی‌شوند.</p>'
+    body+=f'<p><a class="m2-btn" href="{ROOT}/finance/sales">گزارش جامع فروش؛ تفکیک برند، ماهانه، شش‌ماهه و سالانه</a></p>'
     body+='<section class="m2-card m2-finance-section" id="unified-cashbox"><h2>صندوق‌های چهار کسب‌وکار</h2>'
     body+='<p class="m2-hint">سؤال اصلی: الان در هر صندوق چقدر پول داریم و چه مقدار از آن با رعایت ذخیره تعهدات قابل برداشت است؟ فروش، طلب پلتفرم و سود حسابداری را با پول نقد اشتباه نکن.</p>'
     body+='<div class="m2-finance-cards" id="four-business-cashbox-cards">'
