@@ -266,51 +266,20 @@ def post_cancel(movement_id:str=Form(...),return_kind:str=Form("receipt"),conn=D
     return RedirectResponse(ROOT+"/finance/movements?section="+kind,status_code=303)
 
 @router.get(ROOT+"/finance/sales")
-def all_sales(channel:str="",from_date:str="",to_date:str="",conn=Depends(conn_dep)):
-    if channel not in PLATFORMS:channel=""
-    try:report=sales_report(conn,channel or None,from_date or None,to_date or None)
-    except (ImportErrorDetail,ValueError) as exc:return error_page(exc,"finance/sales")
-    body='<h1>گزارش جامع فروش</h1><p class="m2-hint">آمار واقعی فروش ثبت‌شده در تمام پلتفرم‌ها؛ بهای تمام‌شده و کارمزدها جدا محاسبه شده‌اند.</p>'
-    body+=nav("finance/sales")
-    body+=f'<section class="m2-filters"><form action="{ROOT}/finance/sales" method="get">'
-    body+='<div><label>پلتفرم</label><select name="channel"><option value="">همه پلتفرم‌ها</option>'
-    body+=''.join(f'<option value="{c}"'+(" selected" if channel==c else "")+f'>{e(t)}</option>' for c,t in PLATFORMS.items())+'</select></div>'
-    body+=f'<div><label>از تاریخ</label><input type="date" name="from_date" value="{e(from_date)}"></div>'
-    body+=f'<div><label>تا تاریخ</label><input type="date" name="to_date" value="{e(to_date)}"></div>'
-    body+='<div><button class="m2-btn" type="submit">نمایش گزارش</button></div></form></section>'
-    body+=tiles([("سود کل قالب‌ها",report["mold_profit"],"تومان · جمع فروش قالب و فاکتورها"),
-                 ("سفارش ثبت‌شده",report["orders"],"ردیف"),
-                 ("تعداد بسته",report["packs"],"بسته"),
-                 ("فروش ناخالص",report["gross"],"تومان"),
-                 ("هزینه پلتفرم",report["fees"],"تومان"),
-                 ("خالص قابل دریافت",report["net"],"تومان"),
-                 ("بهای تمام‌شده",report["cogs_known"],"تومان · ثبت‌شده"),
-                 ("سود فروش",report["profit"],"تومان · قبل از هزینه‌های جاری")])
-    if report["unknown_cost_lines"]:body+=f'<div class="m2-msg">{report["unknown_cost_lines"]} ردیف فاقد بهای تمام‌شده است؛ سود کل نامشخص است.</div>'
-    business_rows=business_sales_report(conn,channel or None,from_date or None,to_date or None)
-    body+='<section class="m2-card m2-finance-section"><h3>تفکیک فروش کسب‌وکارها</h3>'
-    body+='<p class="m2-hint">فروش هر کسب‌وکار از نوع کالای فروخته‌شده تعیین می‌شود؛ واریزی پلتفرم فروش تازه نیست. کالاهای نامشخص یا ترکیبی حدسی تقسیم نمی‌شوند.</p>'
-    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>تعداد بسته</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>سود</th></tr></thead><tbody>'
-    for x in business_rows:
-        body+=f'<tr><th>{e(x["business"])}</th><td>{fmt(x["packs"])}</td><td>{fmt(x["units"])}</td><td>{fmt(x["gross"])}</td><td>{fmt(x["fees"])}</td>'
-        body+=f'<td>{fmt(x["cogs_known"]) if not x["unknown_cost_lines"] else "ناقص"}</td><td>{fmt(x["profit"])}</td></tr>'
-    if not business_rows:
-        body+='<tr><td colspan="7">فروشی در این بازه ثبت نشده است.</td></tr>'
-    body+='</tbody></table></div></section>'
-
-    body+='<p class="m2-hint">فاکتورهای ارسال‌شده قالب در جمع فروش و سود لحاظ می‌شوند؛ ریز فاکتور و مشتری فقط در صفحه فاکتورهاست. دریافت مشتری فروش تازه نیست.</p>'
-    body+='<section class="m2-card m2-finance-section"><h3>ریز فروش‌ها</h3>'
-    if report["lines"]:
-        body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>پلتفرم</th><th>محصول</th><th>بسته</th><th>عدد کالا</th><th>فروش</th><th>هزینه پلتفرم</th><th>بهای کالا</th><th>طلب ایجادشده</th><th>سود</th></tr></thead><tbody>'
-        for r in report["lines"]:
-            if r["kind"]=="invoice":
-                continue  # Customer/Mehr detail remains on its own invoice pages.
-            body+=f'<tr><th>{e(r["sale_date"])}</th><td>{e(PLATFORMS.get(r["source"],r["source"]))}</td><td>{e(r["title"])}</td>'
-            body+=f'<td>{fmt(r["packs"])}</td><td>{fmt(r["units"])}</td><td>{fmt(r["gross"])}</td><td>{fmt(r["fees"])}</td><td>{fmt(r["cogs"])}</td><td>{fmt(r["net"])}</td><td>{fmt(r["profit"])}</td></tr>'
-        body+='</tbody></table></div>'
-    else:body+='<p class="m2-hint">در این بازه فروشی ثبت نشده است.</p>'
-    body+='</section>'
-    return page_with_style("گزارش جامع فروش",body)
+def all_sales(channel:str="",from_date:str="",to_date:str="",
+              period:str="month",jy:str="",jm:str="",half:str="1",
+              start:str="",end:str="",business:str="",page:str="1",
+              conn=Depends(conn_dep)):
+    """Single read-only sales report; no cash, inventory or historical rewrites."""
+    from .business_report_ui_v1 import render_business_sales
+    try:
+        return render_business_sales(
+            conn, period=period, jy=jy, jm=jm, half=half,
+            start=start, end=end, channel=channel, business=business,
+            page=page, from_date=from_date, to_date=to_date
+        )
+    except (ImportErrorDetail, ValueError, TypeError) as exc:
+        return error_page(exc,"finance/sales")
 
 def business_report_snapshot(conn,start,end):
     """One read-only reconciliation view: same source as sales, cash and invoices.
