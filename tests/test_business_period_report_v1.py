@@ -105,6 +105,19 @@ class BusinessPeriodReportTests(unittest.TestCase):
         self.assertEqual(dia["shared_post_toman"],0)
         self.assertIsNone(dia["company_profit_after_shared_post"])
 
+    def test_channel_filter_excludes_business_wide_expenses(self):
+        self.conn.execute("""INSERT INTO sister_manual_outgoings
+           (kind,category,amount_toman,paid_on,request_key,business_code,item_description,created_at)
+           VALUES('expense','other',25000,'2026-12-25','period-only-expense','dia','Other','2026-12-25')""")
+        entries = [sale("2026-12-25","دیا","digikala",100000,20000,30000)]
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
+            filtered=business_period_report(self.conn,channel="digikala",business="dia")
+            all_channels=business_period_report(self.conn,business="dia")
+        self.assertEqual(filtered["total"]["other_expenses"],0)
+        self.assertEqual(filtered["total"]["sales_profit"],50000)
+        self.assertEqual(all_channels["total"]["other_expenses"],25000)
+        self.assertEqual(all_channels["total"]["profit_after_expenses"],25000)
+
     def test_sales_ui_renders_filters_and_paginated_details(self):
         from daily_sales_service.business_report_ui_v1 import render_business_sales
         entries=[sale("2026-12-25","دیا","digikala",100000,10000,40000,key=str(i))
