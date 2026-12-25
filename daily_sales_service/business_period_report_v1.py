@@ -212,15 +212,23 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
         by_month[_month(paid_on)]["other_expenses"] += amount
         overall["other_expenses"] += amount
     shared_total = 0
+    shared_by_month = defaultdict(int)
     if not business:
         for paid_on, amount in shared_rows:
             shared_total += amount
+            shared_by_month[_month(paid_on)] += amount
+            by_month[_month(paid_on)]  # A month with costs but no sales is visible.
     for entry in by_code.values():
         _finish(entry)
     for entry in by_channel.values():
         _finish(entry)
-    for entry in by_month.values():
+    for month, entry in by_month.items():
         _finish(entry)
+        entry["shared_post_toman"] = shared_by_month[month]
+        entry["company_profit_after_shared_post"] = (
+            entry["profit_after_expenses"] - shared_by_month[month]
+            if entry["profit_after_expenses"] is not None and not business else None
+        )
     _finish(overall)
     company_after_shared = (overall["profit_after_expenses"] - shared_total
                             if overall["profit_after_expenses"] is not None and not business
