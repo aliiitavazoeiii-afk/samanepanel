@@ -116,14 +116,21 @@ def render_business_sales(conn, *, period="month", jy="", jm="", half="1",
     body += '</tbody></table></div></section>'
 
     body += '<section class="m2-card m2-finance-section"><h3>فروش و سود ماه‌به‌ماه</h3>'
-    body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>ماه شمسی</th><th>ردیف فروش</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>هزینه مشخص</th><th>سود پس از هزینه مشخص</th></tr></thead><tbody>'
+    body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>ماه شمسی</th><th>ردیف فروش</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>هزینه مشخص</th><th>سود پس از هزینه مشخص</th>'
+    if not business:
+        body += '<th>پست مشترک</th><th>سود جمع پس از پست مشترک</th>'
+    body += '</tr></thead><tbody>'
     for row in report["months"]:
         body += (f'<tr><th>{e(row["label"])}</th><td>{fmt(row["rows"])}</td><td>{fmt(row["units"])}</td>'
                  f'<td>{fmt(row["gross"])}</td><td>{fmt(row["fees"])}</td>'
                  f'<td>{fmt(row["cogs_known"])}</td><td>{fmt(row["other_expenses"])}</td>'
-                 f'<td>{_profit(row["profit_after_expenses"])}</td></tr>')
+                 f'<td>{_profit(row["profit_after_expenses"])}</td>')
+        if not business:
+            body += (f'<td>{fmt(row["shared_post_toman"])}</td>'
+                     f'<td>{_profit(row["company_profit_after_shared_post"])}</td>')
+        body += '</tr>'
     if not report["months"]:
-        body += '<tr><td colspan="8">فروش یا هزینه اختصاصی در این بازه ثبت نشده است.</td></tr>'
+        body += '<tr><td colspan="'+('8' if business else '10')+'">فروش یا هزینه‌ای در این بازه ثبت نشده است.</td></tr>'
     body += '</tbody></table></div></section>'
 
     body += '<section class="m2-card m2-finance-section"><h3>تفکیک کانال فروش</h3>'
@@ -151,8 +158,10 @@ def render_business_sales(conn, *, period="month", jy="", jm="", half="1",
     for row in rows:
         profit=(None if row.get("cogs") is None
                 else int(row["net"])-int(row["cogs"])-int(row.get("shipping") or 0))
+        title = (str(row["title"]).split(" · ",1)[0] if row.get("kind")=="invoice"
+                 else str(row["title"]))
         body += (f'<tr><td>{e(row["sale_date"])}</td><td>{e(CHANNELS.get(row["source"],row["source"]))}</td>'
-                 f'<td>{e(row["title"])}</td><td>{fmt(row["units"])}</td><td>{fmt(row["gross"])}</td>'
+                 f'<td>{e(title)}</td><td>{fmt(row["units"])}</td><td>{fmt(row["gross"])}</td>'
                  f'<td>{fmt(row["fees"])}</td><td>{_cell(row.get("cogs"))}</td>'
                  f'<td>{fmt(row.get("shipping") or 0)}</td><td>{_profit(profit)}</td></tr>')
     if not rows:
