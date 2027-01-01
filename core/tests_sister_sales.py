@@ -70,6 +70,22 @@ class SalesChannelRoutesTest(SimpleTestCase):
             "/report/sister-capital/",
         )
 
+    def test_old_report_redirects_into_one_comprehensive_report(self):
+        from .sister_sales_pages_v1 import sales_report
+        req = RequestFactory().get("/report/sales/?jy=1405&jm=8&channel=digikala")
+        req.user = SimpleNamespace(is_authenticated=True)
+        response = sales_report(req)
+        self.assertEqual(response.status_code,302)
+        self.assertTrue(response.url.startswith("/finance/sales/?"))
+        from urllib.parse import parse_qs, urlsplit
+        q=parse_qs(urlsplit(response.url).query)
+        self.assertEqual(q["start"],["2026-10-23"])
+        self.assertEqual(q["end"],["2026-11-21"])
+        self.assertEqual(q["channel"],["digikala"])
+        req_all=RequestFactory().get("/report/sales/")
+        req_all.user=SimpleNamespace(is_authenticated=True)
+        self.assertEqual(sales_report(req_all).url,"/finance/sales/")
+
     def test_isolated_finance_normal_routes_and_audited_forms(self):
         for name,expected in (
             ("finance","/finance/"),

@@ -156,24 +156,21 @@ def sales_day(request, jy, jm, jd):
 
 @login_required
 def sales_report(request):
-    jy,jm=_month_from_query(request)
-    cal=jalali_month_data(jy,jm)
-    start=cal["first_g"].isoformat()
-    end=(cal["next_g"]-timedelta(days=1)).isoformat()
-    channel=request.GET.get("channel","")
-    if channel not in ("","digikala","site","basalam","mold"):
-        channel=""
-    try:
-        data=sister_summary(request,start,end,channel)
-        error=""
-    except RuntimeError as exc:
-        data=None;error=str(exc)
-    return render(request,"core/sister_sales_report_v1.html",{
-        "jy":jy,"jm":jm,"month_name":cal["month_name"],
-        "channels":CHANNELS,"selected_channel":channel,
-        "months": [(index, name) for index,name in enumerate(PERSIAN_MONTHS,1)],
-        "data":data,"error":error
-    })
+    """Legacy sales report address resolves to the unified reporting page."""
+    from urllib.parse import urlencode
+    params = {}
+    channel = request.GET.get("channel", "")
+    if channel in ("digikala", "site", "basalam", "mold"):
+        params["channel"] = channel
+    if "jy" in request.GET or "jm" in request.GET:
+        jy, jm = _month_from_query(request)
+        month = jalali_month_data(jy, jm)
+        params["start"] = month["first_g"].isoformat()
+        params["end"] = (month["next_g"] - timedelta(days=1)).isoformat()
+    target = "/finance/sales/"
+    if params:
+        target += "?" + urlencode(params)
+    return redirect(target)
 
 
 def dashboard_periods(request):

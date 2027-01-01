@@ -118,7 +118,8 @@ class BusinessPeriodReportTests(unittest.TestCase):
         with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
             page=render_business_sales(self.conn,period="month",jy="1405",jm="10")
         html=page.body.decode("utf-8")
-        self.assertIn("انتخاب سریع کسب‌وکار",html)
+        self.assertIn("از تاریخ",html)
+        self.assertIn("تا تاریخ",html)
         self.assertIn("گزارش ماهانه به تفکیک هر کسب‌وکار",html)
         self.assertIn('business=dia',html)
         self.assertIn('business=darma',html)
@@ -126,6 +127,35 @@ class BusinessPeriodReportTests(unittest.TestCase):
         self.assertIn('business=mold',html)
         self.assertIn("خالص پس از کارمزد",html)
         self.assertIn("نتیجه پس از هزینه‌ها",html)
+
+    def test_single_date_range_and_optional_persian_picker(self):
+        from daily_sales_service.business_report_ui_v1 import render_business_sales
+        entries=[sale("2026-12-25","دیا","digikala",100000,20000,30000,key="one")]
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
+            response=render_business_sales(self.conn)
+            filtered=render_business_sales(self.conn,start="2026-12-22",end="2027-01-01",
+                                          business="dia",channel="digikala")
+        html=response.body.decode("utf-8")
+        selected=filtered.body.decode("utf-8")
+        for option in ('name="start"','name="end"','name="business"','name="channel"'):
+            self.assertIn(option,html)
+        for obsolete in ('name="period"','name="jy"','name="jm"','name="half"'):
+            self.assertNotIn(obsolete,html)
+        self.assertIn('value=""',html)
+        self.assertIn('value="2026-12-22"',selected)
+        self.assertIn('value="2027-01-01"',selected)
+        self.assertIn('business=dia',selected)
+        self.assertIn('channel=digikala',selected)
+
+    def test_old_month_link_converts_to_same_range_and_preserves_channel(self):
+        from daily_sales_service.business_report_ui_v1 import render_business_sales
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=[]):
+            res=render_business_sales(self.conn,period="month",jy="1405",jm="8",
+                                      channel="digikala")
+        html=res.body.decode("utf-8")
+        self.assertIn('value="2026-10-23"',html)
+        self.assertIn('value="2026-11-21"',html)
+        self.assertNotIn('name="period"',html)
 
     def test_unknown_cost_is_never_zero_profit(self):
         with patch("daily_sales_service.business_period_report_v1.sale_lines",
@@ -179,8 +209,13 @@ class BusinessPeriodReportTests(unittest.TestCase):
                                        business="dia",page="2")
         html=page.body.decode("utf-8")
         self.assertIn("گزارش جامع فروش",html)
-        self.assertIn("شش‌ماهه",html)
-        self.assertIn("ماه‌به‌ماه",html)
+        self.assertIn("از تاریخ",html)
+        self.assertIn("تا تاریخ",html)
+        self.assertNotIn('name="period"',html)
+        self.assertNotIn('name="jy"',html)
+        self.assertNotIn('name="jm"',html)
+        self.assertNotIn('name="half"',html)
+        self.assertIn("گزارش ماهانه به تفکیک هر کسب‌وکار",html)
         self.assertIn("Test product 100",html)
         self.assertNotIn("Test product 0</td>",html)
         self.assertIn("page=1",html)

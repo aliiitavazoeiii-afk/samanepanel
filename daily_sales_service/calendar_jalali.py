@@ -1,11 +1,12 @@
 """Offline Persian date picker; stored dates are ISO Gregorian."""
 from html import escape
 
-def picker(day,today_iso=None):
-    d=escape(str(day),quote=True)
+def picker(day,today_iso=None,required=True):
+    """Persian calendar picker, with optional empty date range bounds."""
+    d=escape(str(day or ""),quote=True)
     now=escape(str(today_iso or day),quote=True)
     return (f'<div class="jal-box" data-jal data-today="{now}">'
-            f'<input class="jal-native" type="date" name="sale_date" value="{d}" required>'
+            f'<input class="jal-native" type="date" name="sale_date" value="{d}"{" required" if required else ""}>'
             f'<input class="jal-iso" type="hidden" name="sale_date" value="{d}" disabled>'
             '<button class="jal-button" type="button" hidden>تقویم شمسی</button>'
             '<div class="jal-panel" hidden></div></div>')
@@ -54,8 +55,8 @@ JS2 = r"""
 document.querySelectorAll("[data-jal]").forEach(function(box){
  var native=box.querySelector(".jal-native"),isoField=box.querySelector(".jal-iso");
  var toggle=box.querySelector(".jal-button"),panel=box.querySelector(".jal-panel");
- var value=isoField.value,j=g2j(value),yy=j[0],mm=j[1];
- function node(tag,text,parent,click){var el=document.createElement(tag);el.textContent=text;if(click)el.onclick=click;parent.appendChild(el);return el;}
+ var value=isoField.value||box.dataset.today,j=g2j(value),yy=j[0],mm=j[1];
+ function node(tag,text,parent,click){var el=document.createElement(tag);el.textContent=text;if(tag==="button")el.type="button";if(click)el.onclick=click;parent.appendChild(el);return el;}
  function close(){panel.hidden=true;}
  function select(s){isoField.value=s;toggle.textContent=display(s)+" ▾";close();}
  function draw(){
@@ -80,12 +81,13 @@ document.querySelectorAll("[data-jal]").forEach(function(box){
   }
   var foot=node("div","",panel);foot.className="jal-foot";
   node("button","امروز",foot,function(){select(box.dataset.today);});
+  if(!native.required){node("button","پاک کردن",foot,function(){isoField.value="";toggle.textContent="انتخاب تاریخ ▾";close();});}
   node("button","بستن",foot,close);
  }
  native.hidden=true;native.disabled=true;isoField.disabled=false;toggle.hidden=false;
- toggle.textContent=display(isoField.value)+" ▾";
+ toggle.textContent=isoField.value?display(isoField.value)+" ▾":"انتخاب تاریخ ▾";
  toggle.onclick=function(){if(!panel.hidden){close();return;}
-  j=g2j(isoField.value);yy=j[0];mm=j[1];draw();panel.hidden=false;};
+  j=g2j(isoField.value||box.dataset.today);yy=j[0];mm=j[1];draw();panel.hidden=false;};
  box.jalClose=close;
 });
 
