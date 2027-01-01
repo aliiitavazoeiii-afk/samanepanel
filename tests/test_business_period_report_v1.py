@@ -118,7 +118,8 @@ class BusinessPeriodReportTests(unittest.TestCase):
         with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
             page=render_business_sales(self.conn,period="month",jy="1405",jm="10")
         html=page.body.decode("utf-8")
-        self.assertIn("انتخاب سریع کسب‌وکار",html)
+        self.assertIn("از تاریخ",html)
+        self.assertIn("تا تاریخ",html)
         self.assertIn("گزارش ماهانه به تفکیک هر کسب‌وکار",html)
         self.assertIn('business=dia',html)
         self.assertIn('business=darma',html)
@@ -214,7 +215,7 @@ class BusinessPeriodReportTests(unittest.TestCase):
         self.assertNotIn('name="jy"',html)
         self.assertNotIn('name="jm"',html)
         self.assertNotIn('name="half"',html)
-        self.assertIn("ماه‌به‌ماه",html)
+        self.assertIn("گزارش ماهانه به تفکیک هر کسب‌وکار",html)
         self.assertIn("Test product 100",html)
         self.assertNotIn("Test product 0</td>",html)
         self.assertIn("page=1",html)
