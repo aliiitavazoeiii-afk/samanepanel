@@ -154,11 +154,7 @@ def page_receipts(conn):
     platforms=[p for p in parties(conn) if p["code"] in ("digikala","basalam","site","mold")]
     body='<h1>دریافتی‌های پلتفرم‌ها</h1>'
     body+='<p class="m2-hint">برای واریزی دیجی‌کالا، پلتفرم «دیجی‌کالا» را انتخاب کن. اگر واریزی مربوط به چند کسب‌وکار است، گزینه «مشترک بین کسب‌وکارها» را بزن؛ سهم هیچ بیزینسی حدسی تعیین نمی‌شود. این ثبت فقط طلب پلتفرم را کم می‌کند و فروش تازه نیست.</p>'
-    from .sister_business_cash_v1 import validate_business
-    code=validate_business(business or "dia")
-    body+=_table_header()+_cashbook_section(conn,code)
-    body+='<details class="m2-card m2-finance-section"><summary>نمای کلی صندوق‌های چهار کسب‌وکار و ریز هزینه‌ها</summary>'
-    body+=_summaries(conn)+'</details>'
+    body+=_table_header()+_summaries(conn)
     body+='<section class="m2-card m2-finance-section"><h3>ثبت دریافت از پلتفرم</h3>'
     body+='<form method="post" action="'+ROOT+'/finance/receipts/add" class="m2-fields m2-finance-form">'
     body+='<input type="hidden" name="request_key" value="'+_form_token()+'">'
@@ -261,9 +257,13 @@ def _cashbook_section(conn, code):
 
 def page_cashbox(conn, business="dia"):
     from .sister_finance_logic import business_sales_report
+    from .sister_business_cash_v1 import validate_business
+    code=validate_business(business or "dia")
     body='<h1>صندوق و مبلغ قابل برداشت هر کسب‌وکار</h1>'
     body+='<p class="m2-hint">فروش، سود، طلب دیجی‌کالا و صندوق نقدی یکسان نیستند. ثبت مانده افتتاحیه باید از شمارش واقعی پول باشد و فقط یک‌بار انجام می‌شود.</p>'
-    body+=_table_header()+_summaries(conn)
+    body+=_table_header()+_cashbook_section(conn,code)
+    body+='<details class="m2-card m2-finance-section"><summary>نمای کلی صندوق‌های چهار کسب‌وکار و ریز هزینه‌ها</summary>'
+    body+=_summaries(conn)+'</details>'
     report={x["business"]:x for x in business_sales_report(conn)}
     body+='<section class="m2-card m2-finance-section"><h3>فروش و سود در مقابل پول نقد</h3>'
     body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کسب‌وکار</th><th>فروش ثبت‌شده</th><th>سود پس از بهای کالا و کارمزد</th></tr></thead><tbody>'
