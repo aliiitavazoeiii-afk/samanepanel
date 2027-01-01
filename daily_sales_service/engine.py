@@ -104,13 +104,15 @@ def init_db(db_path, catalog_path=None):
 DIGIKALA_FULL_PROCESSING_VAT_FROM = '2026-12-22'  # 1405/10/01 (1 Dey)
 
 def fee_unit(price_toman, category, settings, sale_date=None):
- """Date-effective processing VAT; saved sale snapshots are never auto-mutated.
+ """Date-effective DigiKala costs, with historical snapshots left untouched.
 
-    Until 1405/09/30: VAT applied to half of processing, with the minimum
-    36,000 fee's taxable portion fixed at 18,000 (or configured equivalent).
-    From 1405/10/01: the ENTIRE processing charge is taxable at VAT rate.
-    VAT on category commission continues unchanged. Omitting sale_date keeps
-    the legacy computation for compatibility with historical direct callers.
+    Before 1 Dey 1405 (or absent a date), preserve the stored historical
+    combined-processing formula. From 1 Dey, the seller calculator shows TWO
+    equal lines: processing/packaging AND customer delivery. Each line is
+    max(half the percentage-based processing cost, half-floor plus VAT).
+    The separate VAT line is 10% of commission plus ONE of these lines.
+    Seller calculator evidence: women's 420,000 -> 267,540 received;
+    men's 622,500 -> 410,352 received. Do not retroactively change sales.
  """
  price=Decimal(price_toman)
  if category == 'قالب' or 'قالب کفش' in category or 'مراقبت کفش' in category: rate='commission_shoe'
@@ -120,16 +122,20 @@ def fee_unit(price_toman, category, settings, sale_date=None):
  commission=price*Decimal(settings[rate])/100
  raw_processing=price*Decimal(settings['processing_percent'])/100
  floor=Decimal(settings['processing_floor'])
- if raw_processing<floor:
-  processing=floor
-  historical_taxable_processing=Decimal(settings['floor_taxable_part'])
+ vat_rate=Decimal(settings['vat_percent'])/100
+ if sale_date is not None and str(sale_date)>=DIGIKALA_FULL_PROCESSING_VAT_FROM:
+  # DigiKala's two distinct lines, with each leg's displayed minimum
+  # inclusive of VAT (18,000 x 1.10 = 19,800 under seller settings).
+  per_leg=max(raw_processing/2,Decimal(settings['floor_taxable_part'])*(1+vat_rate))
+  processing=per_leg*2
+  taxable_processing=per_leg
  else:
-  processing=raw_processing
-  historical_taxable_processing=processing/2
- taxable_processing=(processing if sale_date is not None and
-                     str(sale_date)>=DIGIKALA_FULL_PROCESSING_VAT_FROM
-                     else historical_taxable_processing)
- vat=(commission+taxable_processing)*Decimal(settings['vat_percent'])/100
+  # Preserve all Aban/Azar and other historical imports unchanged.
+  if raw_processing<floor:
+   processing=floor;taxable_processing=Decimal(settings['floor_taxable_part'])
+  else:
+   processing=raw_processing;taxable_processing=processing/2
+ vat=(commission+taxable_processing)*vat_rate
  rnd=lambda v:int(v.quantize(Decimal('1'),rounding=ROUND_HALF_UP))
  total=rnd(commission+processing+vat)
  cc=rnd(commission); pp=rnd(processing)
