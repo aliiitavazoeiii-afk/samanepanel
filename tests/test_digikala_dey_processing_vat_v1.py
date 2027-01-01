@@ -22,30 +22,41 @@ class DigiKalaDeyProcessingVATTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
         self.config = settings_for(self.conn)
 
-    def test_floor_36k_full_processing_tax_from_first_dey(self):
-        prev = fee_unit(500000, "شورت زنانه", self.config, sale_date="2026-12-21")
-        new = fee_unit(500000, "شورت زنانه", self.config, sale_date="2026-12-22")
-        self.assertEqual(prev["commission"], 120000)
-        self.assertEqual(prev["processing"], 36000)
-        self.assertEqual(prev["vat"], 13800)
-        self.assertEqual(prev["fee"], 169800)
-        self.assertEqual(new["commission"], 120000)
-        self.assertEqual(new["processing"], 36000)
-        self.assertEqual(new["vat"], 15600)
-        self.assertEqual(new["fee"], 171600)
-        self.assertEqual(new["fee"]-prev["fee"], 1800)
-        self.assertEqual(fee_unit(500000,"شورت زنانه",self.config),prev)
+    def test_minimum_two_lines_match_womens_official_calculator(self):
+        # Screenshot 2027-01-01: 420,000 Toman per two-piece listing.
+        prior=fee_unit(420000,"شورت زنانه",self.config,sale_date="2026-12-21")
+        new=fee_unit(420000,"شورت زنانه",self.config,sale_date="2026-12-22")
+        self.assertEqual(prior["processing"],36000)
+        self.assertEqual(prior["fee"],148680)
+        self.assertEqual(new["commission"],100800)
+        self.assertEqual(new["processing"],39600)  # 19,800 + 19,800
+        self.assertEqual(new["vat"],12060)
+        self.assertEqual(new["fee"],152460)
+        self.assertEqual(420000-new["fee"],267540)
+        self.assertEqual(new["fee"]-prior["fee"],3780)
+        self.assertEqual(fee_unit(420000,"شورت زنانه",self.config),prior)
 
-    def test_seven_percent_processing_full_vat_not_ten_percent_sale(self):
+    def test_percentage_two_lines_match_mens_official_calculator(self):
+        # Screenshot 2027-01-01: 622,500 Toman, men's 24.3% commission.
+        new=fee_unit(622500,"شورت پادار مردانه",self.config,sale_date="2027-01-01")
+        self.assertEqual(new["commission"],151268)
+        self.assertEqual(new["processing"],43575)  # 21,787.5 each
+        self.assertEqual(new["vat"],17305)
+        self.assertEqual(new["fee"],212148)
+        self.assertEqual(622500-new["fee"],410352)
+        # The two screenshot cases MUST reconcile across the 3.5% floor.
+        old=fee_unit(622500,"شورت پادار مردانه",self.config,sale_date="2026-12-21")
+        self.assertEqual(old["processing"],43575)
+        self.assertEqual(old["fee"],new["fee"])
+
+    def test_seven_percent_processing_remains_split_for_high_price(self):
         old=fee_unit(1000000,"شورت زنانه",self.config,sale_date="2026-12-21")
         new=fee_unit(1000000,"شورت زنانه",self.config,sale_date="2026-12-22")
-        self.assertEqual(old["processing"],70000)
-        self.assertEqual(old["vat"],27500)
-        self.assertEqual(new["vat"],31000)
-        self.assertEqual(new["fee"],341000)
-        self.assertEqual(new["fee"]-old["fee"],3500)
-        # New total processing + its VAT = 7.7% of price, not 17%.
-        self.assertEqual(new["processing"]+(new["vat"]-24000),77000)
+        self.assertEqual(new["processing"],70000)
+        self.assertEqual(new["vat"],27500)
+        self.assertEqual(new["fee"],337500)
+        self.assertEqual(old["fee"],new["fee"])
+        self.assertEqual(new["processing"]+(new["vat"]-24000),73500)
 
     def test_previous_sales_are_not_modified_by_fee_rule(self):
         p=self.conn.execute("SELECT * FROM products WHERE active=1 AND seller_stock>=2 LIMIT 1").fetchone()
