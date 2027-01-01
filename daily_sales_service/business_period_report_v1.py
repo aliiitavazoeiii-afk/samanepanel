@@ -194,6 +194,7 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
     by_code = {code: _blank() for code in LABELS}
     by_channel = defaultdict(_blank)
     by_month = defaultdict(_blank)
+    by_month_business = defaultdict(_blank)
     overall = _blank()
     unmapped_rows = 0
     for row in selected:
@@ -201,6 +202,8 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
         month = _month(row["sale_date"])
         _add_line(overall, row)
         _add_line(by_month[month], row)
+        if code:
+            _add_line(by_month_business[(month, code)], row)
         _add_line(by_channel["invoice" if row.get("kind") == "invoice" else row["source"]], row)
         if code:
             _add_line(by_code[code], row)
@@ -214,6 +217,7 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
             continue
         by_code[code]["other_expenses"] += amount
         by_month[_month(paid_on)]["other_expenses"] += amount
+        by_month_business[(_month(paid_on), code)]["other_expenses"] += amount
         overall["other_expenses"] += amount
     shared_total = 0
     shared_by_month = defaultdict(int)
@@ -225,6 +229,8 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
     for entry in by_code.values():
         _finish(entry)
     for entry in by_channel.values():
+        _finish(entry)
+    for entry in by_month_business.values():
         _finish(entry)
     for month, entry in by_month.items():
         _finish(entry)
@@ -247,6 +253,13 @@ def business_period_report(conn, start=None, end=None, channel="", business=""):
         "months": [{"month": key, "label": f"{MONTHS[int(key[5:])-1]} {key[:4]}",
                     **by_month[key]} for key in sorted(by_month, reverse=True)],
         "lines": selected,
+        "monthly_businesses": [
+            {"month": month, "month_label": f"{MONTHS[int(month[5:])-1]} {month[:4]}",
+             "code": code, "label": label,
+             **by_month_business.get((month, code), _finish(_blank()))}
+            for month in sorted(by_month, reverse=True)
+            for code, label in BUSINESSES if not business or business == code
+        ],
         "unmapped_rows": unmapped_rows,
         "shared_post_toman": shared_total,
         "company_profit_after_shared_post": company_after_shared,
