@@ -68,6 +68,13 @@ def render_business_sales(conn, *, period="month", jy="", jm="", half="1",
     body += '<p class="m2-hint">فروش چهار کسب‌وکار؛ مبلغ فروش، تعداد کالا، کارمزد، بهای خرید و سود در بازه انتخابی. تمام مبالغ تومان است.</p>'
     from .sister_finance_api import nav
     body += nav("finance/sales")
+    body += '<section class="m2-card m2-finance-section"><h3>انتخاب سریع کسب‌وکار</h3>'
+    body += '<div class="m2-brand-shortcuts">'
+    for code, label in (("", "همه کسب‌وکارها"), *BUSINESSES):
+        url = _query({**filters, "business": code}, 1)
+        active = ' aria-current="page"' if business == code else ''
+        body += '<a class="m2-brand-link"'+active+' href="'+e(url)+'">'+e(label)+'</a>'
+    body += '</div><p class="m2-hint">برای گزارش ماهانه یک برند، روی نام آن بزن و سپس ماه و سال را انتخاب کن؛ کانال فروش نیز مستقل از برند قابل انتخاب است.</p></section>'
     body += f'<section class="m2-filters" aria-label="فیلتر گزارش جامع"><form method="get" action="{ROOT}/finance/sales">'
     body += _field("کسب‌وکار", '<select name="business">'+_option("", "همه کسب‌وکارها", business)+''.join(
         _option(code, name, business) for code,name in BUSINESSES)+'</select>')
@@ -115,7 +122,22 @@ def render_business_sales(conn, *, period="month", jy="", jm="", half="1",
                  f'<td>{fmt(row["other_expenses"])}</td><td>{_profit(row["profit_after_expenses"])}</td></tr>')
     body += '</tbody></table></div></section>'
 
-    body += '<section class="m2-card m2-finance-section"><h3>فروش و سود ماه‌به‌ماه</h3>'
+    body += '<section class="m2-card m2-finance-section"><h3>گزارش ماهانه به تفکیک هر کسب‌وکار</h3>'
+    body += '<p class="m2-hint">ماه شمسی و برند جدا هستند؛ هر سطر یک کسب‌وکار در یک ماه است. هزینه‌های عمومی برند فقط در حالت «همه کانال‌ها» نشان داده می‌شوند و فروش یک کانال با صندوق اشتباه نشود.</p>'
+    body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>ماه</th><th>کسب‌وکار</th><th>تعداد کالا</th><th>فروش</th><th>خالص پس از کارمزد</th><th>کارمزد</th><th>بهای کالا</th><th>سود فروش</th><th>هزینه‌های ثبت‌شده</th><th>نتیجه پس از هزینه‌ها</th></tr></thead><tbody>'
+    for row in report["monthly_businesses"]:
+        monthly_filter={**filters,"period":"month","jy":row["month"][:4],"jm":str(int(row["month"][5:])),"business":row["code"]}
+        url=_query(monthly_filter,1)
+        body += (f'<tr><td>{e(row["month_label"])}</td><th><a href="{e(url)}">{e(row["label"])}</a></th>'
+                 f'<td>{fmt(row["units"])}</td><td>{fmt(row["gross"])}</td>'
+                 f'<td>{fmt(row["net"])}</td><td>{fmt(row["fees"])}</td>'
+                 f'<td>{fmt(row["cogs_known"])}</td><td>{_profit(row["sales_profit"])}</td>'
+                 f'<td>{fmt(row["other_expenses"])}</td><td>{_profit(row["profit_after_expenses"])}</td></tr>')
+    if not report["monthly_businesses"]:
+        body += '<tr><td colspan="10">فروش یا هزینه‌ای در این بازه ثبت نشده است.</td></tr>'
+    body += '</tbody></table></div></section>'
+
+    body += '<section class="m2-card m2-finance-section"><h3>فروش و سود ماه‌به‌ماه (جمع انتخاب فعلی)</h3>'
     body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>ماه شمسی</th><th>ردیف فروش</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>هزینه مشخص</th><th>سود پس از هزینه مشخص</th>'
     if not business:
         body += '<th>پست مشترک</th><th>سود جمع پس از پست مشترک</th>'
@@ -180,6 +202,10 @@ def render_business_sales(conn, *, period="month", jy="", jm="", half="1",
     .m2-unknown{color:#f8ce95}.m2-finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
     .m2-finance-section{margin:16px 0}.m2-pages{display:flex;gap:10px;margin-top:14px}
     .m2-filters form{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}
+    .m2-brand-shortcuts{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+    .m2-brand-link{display:inline-block;border:1px solid #5a758e;padding:10px 14px;border-radius:12px;color:#edf7ff!important;background:#17334c;text-decoration:none;font-weight:700}
+    .m2-brand-link[aria-current=page]{background:#315b7c;border-color:#91b6d4}
+    .m2-brand-link:focus-visible{outline:3px solid #d4eaff;outline-offset:2px}
     .m2-filters form>div:last-child{align-self:end}
     </style>'''
     return page_with_style("گزارش جامع فروش", body + JALALI_ASSETS)

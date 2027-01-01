@@ -77,6 +77,56 @@ class BusinessPeriodReportTests(unittest.TestCase):
         self.assertEqual(single["total"]["sales_profit"],120000)
         self.assertEqual(len(single["businesses"]),1)
 
+    def test_monthly_brand_rows_reconcile_and_honor_filters(self):
+        entries = [
+            sale("2026-11-21","دیا","digikala",100000,20000,50000,key="d8"),
+            sale("2026-11-22","دیا","digikala",200000,40000,100000,key="d9"),
+            sale("2026-11-23","دارما","digikala",90000,10000,40000,key="a9"),
+            sale("2026-12-25","بادیگارد","site",150000,0,70000,key="b10"),
+            sale("2026-12-25","قالب","mold",120000,0,60000,key="m10"),
+        ]
+        self.conn.execute("""INSERT INTO sister_manual_outgoings
+            (kind,category,amount_toman,paid_on,request_key,business_code,item_description,created_at)
+            VALUES('expense','current',7000,'2026-11-22','monthly-dia-cost','dia','Current','2026-11-22')""")
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
+            report=business_period_report(self.conn)
+        matrix={(r["month"],r["code"]):r for r in report["monthly_businesses"]}
+        self.assertEqual(len(matrix),12)  # 3 months x 4 distinct businesses
+        self.assertEqual(matrix["1405/09","dia"]["gross"],200000)
+        self.assertEqual(matrix["1405/09","dia"]["net"],160000)
+        self.assertEqual(matrix["1405/09","dia"]["sales_profit"],60000)
+        self.assertEqual(matrix["1405/09","dia"]["other_expenses"],7000)
+        self.assertEqual(matrix["1405/09","dia"]["profit_after_expenses"],53000)
+        self.assertEqual(matrix["1405/09","darma"]["gross"],90000)
+        self.assertEqual(matrix["1405/10","bodyguard"]["gross"],150000)
+        self.assertEqual(matrix["1405/08","dia"]["gross"],100000)
+        for month in {r["month"] for r in report["monthly_businesses"]}:
+            self.assertEqual(sum(r["gross"] for r in report["monthly_businesses"]
+                                 if r["month"]==month),
+                             next(r["gross"] for r in report["months"] if r["month"]==month))
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
+            dia=business_period_report(self.conn,business="dia")
+            channel=business_period_report(self.conn,business="dia",channel="digikala")
+        self.assertTrue(all(r["code"]=="dia" for r in dia["monthly_businesses"]))
+        self.assertEqual(dia["total"]["gross"],300000)
+        self.assertEqual(channel["total"]["other_expenses"],0)
+        self.assertEqual(sum(r["other_expenses"] for r in channel["monthly_businesses"]),0)
+
+    def test_brand_shortcuts_and_monthly_table_are_visible(self):
+        from daily_sales_service.business_report_ui_v1 import render_business_sales
+        entries = [sale("2026-12-25","دیا","digikala",100000,20000,30000,key="d")]
+        with patch("daily_sales_service.business_period_report_v1.sale_lines",return_value=entries):
+            page=render_business_sales(self.conn,period="month",jy="1405",jm="10")
+        html=page.body.decode("utf-8")
+        self.assertIn("انتخاب سریع کسب‌وکار",html)
+        self.assertIn("گزارش ماهانه به تفکیک هر کسب‌وکار",html)
+        self.assertIn('business=dia',html)
+        self.assertIn('business=darma',html)
+        self.assertIn('business=bodyguard',html)
+        self.assertIn('business=mold',html)
+        self.assertIn("خالص پس از کارمزد",html)
+        self.assertIn("نتیجه پس از هزینه‌ها",html)
+
     def test_unknown_cost_is_never_zero_profit(self):
         with patch("daily_sales_service.business_period_report_v1.sale_lines",
                    return_value=[sale("2026-12-25","دیا","digikala",100000,0,None)]):
