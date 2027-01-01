@@ -48,7 +48,7 @@ class DigiKalaDeyProcessingVATTests(unittest.TestCase):
         self.assertEqual(new["processing"]+(new["vat"]-24000),77000)
 
     def test_previous_sales_are_not_modified_by_fee_rule(self):
-        p=self.conn.execute("SELECT * FROM products WHERE active=1 LIMIT 1").fetchone()
+        p=self.conn.execute("SELECT * FROM products WHERE active=1 AND seller_stock>=2 LIMIT 1").fetchone()
         self.conn.execute("UPDATE products SET cost_toman=10000 WHERE variant_id=?",
                           (p["variant_id"],))
         header=["کد تنوع","تعداد ارسالی","وضعیت","قیمت فروش (تومان)"]
