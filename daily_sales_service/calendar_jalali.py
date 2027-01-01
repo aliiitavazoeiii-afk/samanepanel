@@ -56,7 +56,7 @@ document.querySelectorAll("[data-jal]").forEach(function(box){
  var native=box.querySelector(".jal-native"),isoField=box.querySelector(".jal-iso");
  var toggle=box.querySelector(".jal-button"),panel=box.querySelector(".jal-panel");
  var value=isoField.value||box.dataset.today,j=g2j(value),yy=j[0],mm=j[1];
- function node(tag,text,parent,click){var el=document.createElement(tag);el.textContent=text;if(click)el.onclick=click;parent.appendChild(el);return el;}
+ function node(tag,text,parent,click){var el=document.createElement(tag);el.textContent=text;if(tag==="button")el.type="button";if(click)el.onclick=click;parent.appendChild(el);return el;}
  function close(){panel.hidden=true;}
  function select(s){isoField.value=s;toggle.textContent=display(s)+" ▾";close();}
  function draw(){
