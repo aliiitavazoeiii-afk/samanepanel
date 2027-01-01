@@ -154,7 +154,11 @@ def page_receipts(conn):
     platforms=[p for p in parties(conn) if p["code"] in ("digikala","basalam","site","mold")]
     body='<h1>دریافتی‌های پلتفرم‌ها</h1>'
     body+='<p class="m2-hint">برای واریزی دیجی‌کالا، پلتفرم «دیجی‌کالا» را انتخاب کن. اگر واریزی مربوط به چند کسب‌وکار است، گزینه «مشترک بین کسب‌وکارها» را بزن؛ سهم هیچ بیزینسی حدسی تعیین نمی‌شود. این ثبت فقط طلب پلتفرم را کم می‌کند و فروش تازه نیست.</p>'
-    body+=_table_header()+_summaries(conn)
+    from .sister_business_cash_v1 import validate_business
+    code=validate_business(business or "dia")
+    body+=_table_header()+_cashbook_section(conn,code)
+    body+='<details class="m2-card m2-finance-section"><summary>نمای کلی صندوق‌های چهار کسب‌وکار و ریز هزینه‌ها</summary>'
+    body+=_summaries(conn)+'</details>'
     body+='<section class="m2-card m2-finance-section"><h3>ثبت دریافت از پلتفرم</h3>'
     body+='<form method="post" action="'+ROOT+'/finance/receipts/add" class="m2-fields m2-finance-form">'
     body+='<input type="hidden" name="request_key" value="'+_form_token()+'">'
@@ -198,7 +202,64 @@ def page_receipts(conn):
         body+='<p class="m2-msg">دریافتی‌های بانکی قدیمی بدون برچسب کسب‌وکار محفوظ‌اند و به صندوق‌ها اضافه نشده‌اند. برای جلوگیری از دوباره‌شماری، آن‌ها را دوباره ثبت نکن.</p>'
     return page_with_style("دریافتی‌ها",body)
 
-def page_cashbox(conn):
+def _cashbook_section(conn, code):
+    """Compact Excel-like view: actual cash flows, separate sale profit."""
+    from .sister_cashbook_ledger_v1 import cashbook_snapshot
+    from .business_period_report_v1 import BUSINESSES as BRANDS
+    book = cashbook_snapshot(conn, code)
+    body='<section class="m2-card m2-finance-section" id="business-cashbook">'
+    body+='<h2>دفتر صندوق و سود — مثل اکسل</h2>'
+    body+='<p class="m2-hint">دریافتی واقعی به مانده اضافه می‌شود و هر پرداخت واقعی پارچه، دوخت، تأمین‌کننده، هزینه جاری یا برداشت، از آن کم می‌شود. سود فروش جدا محاسبه شده و دوباره به صندوق اضافه نمی‌شود.</p>'
+    body+='<form method="get" action="'+ROOT+'/finance/business-cash" class="m2-fields">'
+    body+='<div><label>کسب‌وکار</label><select name="business">'
+    for business_code,label in BRANDS:
+        body+='<option value="'+business_code+'"'+(' selected' if code==business_code else '')+'>'+e(label)+'</option>'
+    body+='</select></div><div><button class="m2-btn" type="submit">نمایش دفتر</button></div></form>'
+    def amount(value):
+        return fmt(value) if value is not None else 'نامشخص'
+    body+='<div class="m2-finance-cards">'
+    cards=(
+        ("مانده صندوق از پول واقعی",book["cash_toman"],
+         "مانده افتتاحیه + دریافتی‌های وصول‌شده − تمام پرداخت‌ها"),
+        ("خالص فروش بعد از کارمزد",book["sales_net"],
+         "فروش ثبت‌شده؛ شامل طلب وصول‌نشده از دیجی‌کالا"),
+        ("سود فروش",book["sales_profit"],
+         "پس از کارمزد و بهای کالای فروخته‌شده؛ قبل از هزینه‌های جاری"),
+        ("جمع پرداختی‌های ثبت‌شده",book["outflow"],
+         "هم هزینه‌های جاری، هم خرید و دوخت، هم برداشت"),
+    )
+    for name,value,foot in cards:
+        body+='<div class="m2-card"><small>'+e(name)+'</small>'
+        body+='<strong class="m2-finance-value">'+amount(value)+'</strong>'
+        body+='<p class="m2-hint">'+e(foot)+'</p></div>'
+    body+='</div>'
+    body+='<p class="m2-hint">خالص فروش منهای پرداخت‌های این دوره: <strong>'+fmt(book["sale_net_less_payments"])+'</strong> تومان؛ فقط یک شاخص دفتری است، نه موجودی نقدی، سرمایه یا سود نهایی.</p>'
+    if book["cash_toman"] is None:
+        body+='<div class="m2-msg">مانده واقعی صندوق هنوز مشخص نیست: ابتدا مانده افتتاحیه را از موجودی نقدی واقعی در یک تاریخ مشخص ثبت کن. فروش تسویه‌نشده دیجی‌کالا نباید به‌عنوان پول موجود نمایش داده شود.</div>'
+    if book["unallocated"]["receipts_count"]:
+        body+='<div class="m2-msg">دریافتی‌هایی که هنوز بین کسب‌وکارها مشخص نشده‌اند: '+fmt(book["unallocated"]["receipts_count"])+' سند، '+fmt(book["unallocated"]["receipts_toman"])+' تومان. تا تعیین سهم مستند، هیچ مبلغی از آن‌ها به صندوق این کسب‌وکار افزوده نشده است.</div>'
+    if book["unknown_cost_lines"] or book["profit_after_expenses"] is not None:
+        profit=amount(book["profit_after_expenses"])
+        body+='<p class="m2-hint">سود پس از هزینه‌های ثبت‌شده: '+profit+' تومان. پرداخت خرید و دوختی که در بهای تمام‌شده هم آمده باید قبل از اتکا به این عدد تطبیق داده شود؛ این بررسی هیچ سندی را خودکار تغییر نمی‌دهد.</p>'
+    body+='<h3>ریز دفتر صندوق: دریافتی، پرداختی و مانده بعد از هر ردیف</h3>'
+    body+='<p class="m2-hint">این دفتر فقط گردش‌های ثبت‌شده برای همین کسب‌وکار را نشان می‌دهد، نه فروش‌های تسویه‌نشده. هر سند با شماره منبع قابل پیگیری است. مانده افتتاحیه پایان روز مبناست.</p>'
+    body+='<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>تاریخ</th><th>شرح / طرف حساب</th><th>دریافتی</th><th>پرداختی</th><th>مانده</th><th>شماره سند</th></tr></thead><tbody>'
+    if book["opening_date"] is not None:
+        body+='<tr><td>'+jlabel(book["opening_date"])+'</td><td><strong>مانده افتتاحیه</strong></td><td>—</td><td>—</td><td>'+fmt(book["opening_toman"])+'</td><td>افتتاحیه</td></tr>'
+    for item in book["entries"]:
+        body+='<tr><td>'+jlabel(item["date"])+'</td>'
+        body+='<td>'+e(item["description"])+'</td>'
+        body+='<td>'+ (fmt(item["inflow"]) if item["inflow"] else "—")+'</td>'
+        body+='<td>'+ (fmt(item["outflow"]) if item["outflow"] else "—")+'</td>'
+        body+='<td>'+amount(item["running"])+'</td><td>'+e(item["source"])+'</td></tr>'
+    if not book["entries"]:
+        body+='<tr><td colspan="6">در این صندوق هنوز گردش انتساب‌یافته‌ای ثبت نشده است.</td></tr>'
+    body+='</tbody></table></div>'
+    body+='<p class="m2-hint">برای حساب شریک، آورده، برداشت و تسویه با شریک را با نام و شرح دقیق ثبت کن. این دفتر سهم سود شریک را بدون قرارداد یا درصد توافق‌شده حدس نمی‌زند.</p></section>'
+    return body
+
+
+def page_cashbox(conn, business="dia"):
     from .sister_finance_logic import business_sales_report
     body='<h1>صندوق و مبلغ قابل برداشت هر کسب‌وکار</h1>'
     body+='<p class="m2-hint">فروش، سود، طلب دیجی‌کالا و صندوق نقدی یکسان نیستند. ثبت مانده افتتاحیه باید از شمارش واقعی پول باشد و فقط یک‌بار انجام می‌شود.</p>'
@@ -259,8 +320,9 @@ def page_cashbox(conn):
     return page_with_style("صندوق کسب‌وکارها",body)
 
 @router.get(ROOT+"/finance/business-cash")
-def cashbox(conn=Depends(conn_dep)):
-    return page_cashbox(conn)
+def cashbox(business:str="dia",conn=Depends(conn_dep)):
+    try:return page_cashbox(conn,business=business)
+    except (ImportErrorDetail,ValueError) as exc:return _error(exc)
 
 @router.post(ROOT+"/finance/business-cash/operation")
 def cashbox_operation(business_code:str=Form(...),kind:str=Form(...),purpose:str=Form(...),
