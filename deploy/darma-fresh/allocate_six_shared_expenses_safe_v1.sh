@@ -19,7 +19,13 @@ git diff --quiet && git diff --cached --quiet || fail "Uncommitted tracked sourc
 # First install the read-only report fix, from the same pinned mainline.
 # This existing script does source-only builds, regression tests and backups.
 # It never redistributes expenses or changes the invoice/stock ledgers.
-bash deploy/darma-fresh/upgrade_three_business_expense_v2.sh
+if [ "${1:-}" = "--resume-only" ]; then
+  echo "RESUME_ONLY: Existing sister sales image is healthy; validating its live source before applying only the six expense allocations."
+elif [ "$#" -eq 0 ]; then
+  bash deploy/darma-fresh/upgrade_three_business_expense_v2.sh
+else
+  fail "Unknown option. Use --resume-only when the new report was already deployed."
+fi
 [ -f "$MIGRATION" ] || fail "Migration file absent after update."
 python3 -m py_compile "$MIGRATION"
 CID="$("${COMPOSE[@]}" ps -q sister-digikala)"
@@ -30,6 +36,9 @@ CID="$("${COMPOSE[@]}" ps -q sister-digikala)"
 # amounts from separate company shared-post expenses (no double-counting).
 "${COMPOSE[@]}" exec -T sister-digikala python - <<'PY'
 import inspect
+# The FastAPI router graph must initialize before importing sister_finance_api:
+# master_v2_api imports its router and a direct initial import causes a cycle.
+from daily_sales_service.app import app
 from daily_sales_service import consolidated_cash_report_v1,business_period_report_v1,sister_finance_api
 for source in (
     inspect.getsource(consolidated_cash_report_v1.dashboard_snapshot),
