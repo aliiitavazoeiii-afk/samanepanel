@@ -116,7 +116,8 @@ try:
     assert "دفتر صندوق و سود" in cash_html
     assert "ریز دفتر صندوق" in cash_html
     print("LIVE_EXCEL_CASHBOOK_READ_ONLY_OK")
-    assert "شش‌ماهه" in html
+    assert 'name="start"' in html and 'name="end"' in html
+    assert 'name="business"' in html and 'name="channel"' in html
     print("LIVE_READ_ONLY_REPORT_RENDER_OK")
 finally:
     db.close()
