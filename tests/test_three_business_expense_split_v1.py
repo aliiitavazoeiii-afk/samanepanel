@@ -42,7 +42,7 @@ class ThreeBusinessExpenseSplit(unittest.TestCase):
         self.assertEqual(report["net_profit_after_shared_post"],-100000)
         report2=dashboard_snapshot(self.conn)
         self.assertEqual({r["code"]:r["operating_expenses"] for r in report2["boxes"]},
-          {"dia":0,**portions})
+          {"darma":0,**portions})
         cancel_outgoing(self.conn,outgoing)
         self.assertEqual(expense_total(self.conn),0)
         self.assertEqual(split_expenses_by_business(self.conn),{})
