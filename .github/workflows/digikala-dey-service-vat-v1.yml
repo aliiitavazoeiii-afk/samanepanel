@@ -1,7 +1,7 @@
 name: DigiKala processing VAT from first Dey
 on:
   push:
-    branches: [fix/digikala-service-vat-from-1-dey-1405, dia-darma-fresh]
+    branches: [fix/digikala-service-vat-from-1-dey-1405, fix/digikala-calculator-match-two-screenshots-1405, dia-darma-fresh]
     paths:
       - 'daily_sales_service/engine.py'
       - 'daily_sales_service/master_engine.py'
