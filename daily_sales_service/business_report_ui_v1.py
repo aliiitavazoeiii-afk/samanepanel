@@ -127,24 +127,6 @@ def render_business_sales(conn, *, period="custom", jy="", jm="", half="1",
         body += '<tr><td colspan="10">فروش یا هزینه‌ای در این بازه ثبت نشده است.</td></tr>'
     body += '</tbody></table></div></section>'
 
-    body += '<section class="m2-card m2-finance-section"><h3>فروش و سود ماه‌به‌ماه (جمع انتخاب فعلی)</h3>'
-    body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>ماه شمسی</th><th>ردیف فروش</th><th>تعداد کالا</th><th>فروش</th><th>کارمزد</th><th>بهای کالا</th><th>هزینه مشخص</th><th>سود پس از هزینه مشخص</th>'
-    if not business:
-        body += '<th>پست مشترک</th><th>سود جمع پس از پست مشترک</th>'
-    body += '</tr></thead><tbody>'
-    for row in report["months"]:
-        body += (f'<tr><th>{e(row["label"])}</th><td>{fmt(row["rows"])}</td><td>{fmt(row["units"])}</td>'
-                 f'<td>{fmt(row["gross"])}</td><td>{fmt(row["fees"])}</td>'
-                 f'<td>{fmt(row["cogs_known"])}</td><td>{fmt(row["other_expenses"])}</td>'
-                 f'<td>{_profit(row["profit_after_expenses"])}</td>')
-        if not business:
-            body += (f'<td>{fmt(row["shared_post_toman"])}</td>'
-                     f'<td>{_profit(row["company_profit_after_shared_post"])}</td>')
-        body += '</tr>'
-    if not report["months"]:
-        body += '<tr><td colspan="'+('8' if business else '10')+'">فروش یا هزینه‌ای در این بازه ثبت نشده است.</td></tr>'
-    body += '</tbody></table></div></section>'
-
     body += '<section class="m2-card m2-finance-section"><h3>تفکیک کانال فروش</h3>'
     body += '<div class="m2-table-scroll"><table class="m2-table"><thead><tr><th>کانال</th><th>ردیف فروش</th><th>کالا</th><th>فروش</th><th>سود فروش</th></tr></thead><tbody>'
     for row in report["channels"]:
@@ -192,10 +174,6 @@ def render_business_sales(conn, *, period="custom", jy="", jm="", half="1",
     .m2-unknown{color:#f8ce95}.m2-finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
     .m2-finance-section{margin:16px 0}.m2-pages{display:flex;gap:10px;margin-top:14px}
     .m2-filters form{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}
-    .m2-brand-shortcuts{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
-    .m2-brand-link{display:inline-block;border:1px solid #5a758e;padding:10px 14px;border-radius:12px;color:#edf7ff!important;background:#17334c;text-decoration:none;font-weight:700}
-    .m2-brand-link[aria-current=page]{background:#315b7c;border-color:#91b6d4}
-    .m2-brand-link:focus-visible{outline:3px solid #d4eaff;outline-offset:2px}
     .m2-filters form>div:last-child{align-self:end}
     </style>'''
     return page_with_style("گزارش جامع فروش", body + JALALI_ASSETS)
