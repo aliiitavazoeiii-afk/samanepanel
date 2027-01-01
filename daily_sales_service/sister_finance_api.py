@@ -267,7 +267,7 @@ def post_cancel(movement_id:str=Form(...),return_kind:str=Form("receipt"),conn=D
 
 @router.get(ROOT+"/finance/sales")
 def all_sales(channel:str="",from_date:str="",to_date:str="",
-              period:str="month",jy:str="",jm:str="",half:str="1",
+              period:str="custom",jy:str="",jm:str="",half:str="1",
               start:str="",end:str="",business:str="",page:str="1",
               conn=Depends(conn_dep)):
     """Single read-only sales report; no cash, inventory or historical rewrites."""
