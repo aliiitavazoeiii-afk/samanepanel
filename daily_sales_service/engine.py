@@ -101,8 +101,17 @@ def init_db(db_path, catalog_path=None):
  except Exception:
   conn.close();raise
 
-def fee_unit(price_toman, category, settings):
- """Matches darma-general/core/finance.py fee formula, category-specific commission."""
+DIGIKALA_FULL_PROCESSING_VAT_FROM = '2026-12-22'  # 1405/10/01 (1 Dey)
+
+def fee_unit(price_toman, category, settings, sale_date=None):
+ """Date-effective processing VAT; saved sale snapshots are never auto-mutated.
+
+    Until 1405/09/30: VAT applied to half of processing, with the minimum
+    36,000 fee's taxable portion fixed at 18,000 (or configured equivalent).
+    From 1405/10/01: the ENTIRE processing charge is taxable at VAT rate.
+    VAT on category commission continues unchanged. Omitting sale_date keeps
+    the legacy computation for compatibility with historical direct callers.
+ """
  price=Decimal(price_toman)
  if category == 'قالب' or 'قالب کفش' in category or 'مراقبت کفش' in category: rate='commission_shoe'
  elif category == 'زیرپوش دارما' or 'مردانه' in category: rate='commission_men'
@@ -112,8 +121,14 @@ def fee_unit(price_toman, category, settings):
  raw_processing=price*Decimal(settings['processing_percent'])/100
  floor=Decimal(settings['processing_floor'])
  if raw_processing<floor:
-  processing=floor; taxable_processing=Decimal(settings['floor_taxable_part'])
- else: processing=raw_processing;taxable_processing=processing/2
+  processing=floor
+  historical_taxable_processing=Decimal(settings['floor_taxable_part'])
+ else:
+  processing=raw_processing
+  historical_taxable_processing=processing/2
+ taxable_processing=(processing if sale_date is not None and
+                     str(sale_date)>=DIGIKALA_FULL_PROCESSING_VAT_FROM
+                     else historical_taxable_processing)
  vat=(commission+taxable_processing)*Decimal(settings['vat_percent'])/100
  rnd=lambda v:int(v.quantize(Decimal('1'),rounding=ROUND_HALF_UP))
  total=rnd(commission+processing+vat)
@@ -229,7 +244,7 @@ def prepare_preview(conn,sale_date,source,files):
  current={x['variant_id']:x for x in conn.execute('SELECT * FROM sales WHERE sale_date=? AND source=?',(sale_date,source))}
  cfg=settings_for(conn);prepared=[];known_cost_count=0
  for variant_id,detail in sorted(by_variant.items()):
-  price,qty=detail[0];product=products[variant_id];f=fee_unit(price,product['category'],cfg)
+  price,qty=detail[0];product=products[variant_id];f=fee_unit(price,product['category'],cfg,sale_date=sale_date)
   cost=product['cost_toman']
   if cost is not None:known_cost_count+=1
   prepared.append({'variant_id':variant_id,'title':product['title'],'category':product['category'],'qty':qty,'price':price,'cost':cost,**f})

@@ -65,7 +65,7 @@ class StandardDigiKalaDailyImport(unittest.TestCase):
         self.assertEqual(preview["rows"][0]["cost"],100000)
         self.assertEqual(preview["fallback_prices"],1)
         self.assertEqual(preview["rows"][0]["fee"],
-                         fee_unit(555000,"شورت زنانه",settings_for(self.conn))["fee"])
+                         fee_unit(555000,"شورت زنانه",settings_for(self.conn),sale_date=today())["fee"])
         self.assertEqual(self.conn.execute(
             "SELECT seller_stock FROM master_products WHERE id=?",(self.master_id,)
         ).fetchone()[0],before)

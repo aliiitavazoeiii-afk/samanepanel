@@ -83,6 +83,7 @@ docker build --pull=false --network=none   -f deploy/darma-fresh/Dockerfile.sist
 docker run --rm --network none --entrypoint python   dia-darma-fresh-sister-digikala:latest   -m compileall -q daily_sales_service tests/test_business_period_report_v1.py
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_business_period_report_v1.py -v
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_excel_style_cashbook_v1.py -v
+docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_digikala_dey_processing_vat_v1.py -v
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_business_comprehensive_report_v1.py -v
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_three_business_expense_split_v1.py -v
 
@@ -116,6 +117,20 @@ try:
     assert "دفتر صندوق و سود" in cash_html
     assert "ریز دفتر صندوق" in cash_html
     print("LIVE_EXCEL_CASHBOOK_READ_ONLY_OK")
+    from daily_sales_service.engine import fee_unit,settings_for
+    cfg=settings_for(db)
+    old=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-21")
+    new=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-22")
+    assert old["processing"] == new["processing"]
+    assert old["commission"] == new["commission"], (old,new)
+    assert new["fee"] >= old["fee"], (old,new)
+    from decimal import Decimal,ROUND_HALF_UP
+    p=Decimal(new["processing"])
+    c=Decimal(new["commission"])
+    vat_rate=Decimal(cfg["vat_percent"])/100
+    r=lambda x:int(x.quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+    assert new["fee"] == r(c+p+(c+p)*vat_rate), (cfg,new)
+    print("DIGIKALA_DEY_FULL_PROCESSING_VAT_LIVE_OK")
     assert 'name="start"' in html and 'name="end"' in html
     assert 'name="business"' in html and 'name="channel"' in html
     print("LIVE_READ_ONLY_REPORT_RENDER_OK")
@@ -131,3 +146,5 @@ echo "Backup files: backups/pre-business-report-$STAMP.*"
 echo "Rollback image: $BACKUP_TAG"
 
 echo "SUCCESS: EXCEL STYLE CASHBOOK READONLY DEPLOYED"
+
+echo "SUCCESS: DIGIKALA FULL PROCESSING VAT FROM 1 DEY 1405 DEPLOYED"

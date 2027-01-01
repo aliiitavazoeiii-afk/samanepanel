@@ -88,7 +88,7 @@ def read_plan(conn, as_of):
                 fallback.append((vid,r["sale_date"],old_price,int(target),source))
             continue
         explicit_prices[vid] = int(target)
-        new = fee_unit(int(target),r["marketplace_category"],cfg)
+        new = fee_unit(int(target),r["marketplace_category"],cfg,sale_date=r["sale_date"])
         if old_price == int(target):
             if int(r["fee_toman"])!=new["fee"]:
                 fee_only.append((vid,r["sale_date"],int(r["fee_toman"]),new["fee"]))

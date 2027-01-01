@@ -269,7 +269,7 @@ def strict_preview(conn,sale_date,source,files):
             cost+=part_cost*units_per_listing
         # DigiKala commission follows the original marketplace category,
         # not the internal label «بادیگارد» (which omits «مردانه»).
-        fee=fee_unit(price,variants[vid]["category"],cfg)
+        fee=fee_unit(price,variants[vid]["category"],cfg,sale_date=sale_date)
         prepared.append({"variant_id":vid,"master_id":master["id"],
                          "parts_signature":signature(parts),
                          "title":variants[vid]["title"],
