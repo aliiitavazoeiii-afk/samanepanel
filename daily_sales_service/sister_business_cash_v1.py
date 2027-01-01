@@ -207,7 +207,8 @@ def business_snapshot(conn,as_of=None):
 def unallocated_summary(conn):
     """Never guess an old platform payout or operating cost's business."""
     r=conn.execute("""SELECT COUNT(*),COALESCE(SUM(amount_toman),0)
-        FROM sister_unallocated_receipts WHERE business_code IS NULL
+        FROM sister_unallocated_receipts
+        WHERE (business_code IS NULL OR business_code='all_businesses')
           AND cancelled_at IS NULL""").fetchone()
     out=conn.execute("""SELECT COUNT(*),COALESCE(SUM(amount_toman),0)
         FROM sister_manual_outgoings WHERE business_code IS NULL

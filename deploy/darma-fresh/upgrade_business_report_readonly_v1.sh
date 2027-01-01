@@ -82,6 +82,7 @@ git merge --ff-only FETCH_HEAD
 docker build --pull=false --network=none   -f deploy/darma-fresh/Dockerfile.sister-sales.offline   -t dia-darma-fresh-sister-digikala:latest .
 docker run --rm --network none --entrypoint python   dia-darma-fresh-sister-digikala:latest   -m compileall -q daily_sales_service tests/test_business_period_report_v1.py
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_business_period_report_v1.py -v
+docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_excel_style_cashbook_v1.py -v
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_business_comprehensive_report_v1.py -v
 docker run --rm --network none --entrypoint env   dia-darma-fresh-sister-digikala:latest -u SALES_START_EMPTY_STOCK   python -m unittest discover -s tests -p test_three_business_expense_split_v1.py -v
 
@@ -106,8 +107,17 @@ try:
     result=render_business_sales(db,period="month",business="dia")
     html=result.body.decode("utf-8")
     assert "گزارش جامع فروش" in html
-    assert "ماه‌به‌ماه" in html
-    assert "شش‌ماهه" in html
+    assert "گزارش ماهانه به تفکیک هر کسب‌وکار" in html
+    from daily_sales_service.sister_cashbook_ledger_v1 import cashbook_snapshot
+    from daily_sales_service.sister_business_cash_ui_v1 import page_cashbox
+    cashbook=cashbook_snapshot(db,"dia")
+    assert cashbook["entries"] is not None
+    cash_html=page_cashbox(db,business="dia").body.decode("utf-8")
+    assert "دفتر صندوق و سود" in cash_html
+    assert "ریز دفتر صندوق" in cash_html
+    print("LIVE_EXCEL_CASHBOOK_READ_ONLY_OK")
+    assert 'name="start"' in html and 'name="end"' in html
+    assert 'name="business"' in html and 'name="channel"' in html
     print("LIVE_READ_ONLY_REPORT_RENDER_OK")
 finally:
     db.close()
@@ -119,3 +129,5 @@ echo "SUCCESS: READ-ONLY BRAND/PERIOD SALES REPORT DEPLOYED"
 echo "GIT_HEAD=$(git rev-parse HEAD)"
 echo "Backup files: backups/pre-business-report-$STAMP.*"
 echo "Rollback image: $BACKUP_TAG"
+
+echo "SUCCESS: EXCEL STYLE CASHBOOK READONLY DEPLOYED"
