@@ -1,0 +1,28 @@
+name: Historic shared expense reallocation (read-only plan and audited migration)
+on:
+  push:
+    branches: [fix/reallocate-legacy-three-expenses-dia-1405, dia-darma-fresh]
+    paths:
+      - 'deploy/darma-fresh/reallocate_legacy_three_expenses_to_dia_v1.py'
+      - 'deploy/darma-fresh/apply_legacy_three_expenses_to_dia_v1.sh'
+      - 'tests/test_legacy_three_expense_reallocation_v1.py'
+      - '.github/workflows/historic-three-expense-reallocation-v1.yml'
+  pull_request:
+    branches: [dia-darma-fresh]
+  workflow_dispatch:
+jobs:
+  test-audited-reallocation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m compileall -q daily_sales_service deploy/darma-fresh/reallocate_legacy_three_expenses_to_dia_v1.py tests/test_legacy_three_expense_reallocation_v1.py
+      - run: bash -n deploy/darma-fresh/apply_legacy_three_expenses_to_dia_v1.sh
+      - run: python -m unittest discover -s tests -p test_legacy_three_expense_reallocation_v1.py -v
+      - run: python -m unittest discover -s tests -p test_three_business_expense_split_v1.py -v
+      - run: python -m unittest discover -s tests -p test_business_period_report_v1.py -v
