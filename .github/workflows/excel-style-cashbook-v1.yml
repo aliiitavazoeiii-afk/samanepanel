@@ -1,0 +1,33 @@
+name: Excel-style partner cashbook (read-only)
+on:
+  push:
+    branches: [feature/excel-style-partner-cashbook-1405, dia-darma-fresh]
+    paths:
+      - 'daily_sales_service/sister_cashbook_ledger_v1.py'
+      - 'daily_sales_service/sister_business_cash_v1.py'
+      - 'daily_sales_service/sister_business_cash_ui_v1.py'
+      - 'daily_sales_service/sister_business_cash_routes_v1.py'
+      - 'tests/test_excel_style_cashbook_v1.py'
+      - 'deploy/darma-fresh/upgrade_business_report_readonly_v1.sh'
+      - '.github/workflows/excel-style-cashbook-v1.yml'
+  pull_request:
+    branches: [dia-darma-fresh]
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m compileall -q daily_sales_service tests/test_excel_style_cashbook_v1.py
+      - run: bash -n deploy/darma-fresh/upgrade_business_report_readonly_v1.sh
+      - run: python -m unittest discover -s tests -p test_excel_style_cashbook_v1.py -v
+      - run: python -m unittest discover -s tests -p test_sister_business_cash_v1.py -v
+      - run: python -m unittest discover -s tests -p test_business_period_report_v1.py -v
+      - run: python -m unittest discover -s tests -p test_consolidated_cash_report_v1.py -v
+      - run: python -m unittest discover -s tests -p test_four_business_cash_dashboard_v2.py -v
