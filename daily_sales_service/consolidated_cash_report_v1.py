@@ -29,6 +29,8 @@ def dashboard_snapshot(conn):
             FROM sister_manual_outgoings
             WHERE kind='expense' AND category='post'
               AND business_code IS NULL AND item_description LIKE '[مشترک]%'
+              AND NOT EXISTS (SELECT 1 FROM sister_outgoing_split_allocations a
+                              WHERE a.outgoing_id=sister_manual_outgoings.id)
               AND cancelled_at IS NULL""").fetchone()[0])
     positions=[]
     for pos in cash:
