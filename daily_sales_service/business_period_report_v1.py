@@ -175,7 +175,9 @@ def _expenses(conn, start, end):
            FROM sister_manual_outgoings o
            WHERE o.kind='expense' AND o.cancelled_at IS NULL
              AND o.category='post' AND o.business_code IS NULL
-             AND o.item_description LIKE '[مشترک]%'""" + constraint, args
+             AND o.item_description LIKE '[مشترک]%'
+             AND NOT EXISTS (SELECT 1 FROM sister_outgoing_split_allocations a
+                             WHERE a.outgoing_id=o.id)""" + constraint, args
     )
     shared_rows = [(r["paid_on"], int(r["amount"])) for r in shared]
     return result, shared_rows

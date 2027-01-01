@@ -258,3 +258,12 @@ bash /root/upgrade_sister_master.sh
 - ابزار: `deploy/darma-fresh/reallocate_legacy_three_expenses_to_dia_v1.py` با حالت‌های `--plan` و `--apply`. اعمال در تراکنش SQLite با بررسی تعداد و جمع، گزارش تغییرات و دفتر دائمی `sister_three_way_expense_reallocation_audit_v1` انجام می‌شود و اجرای مجدد بی‌اثر است.
 - دستور اجرای مجاز در VPS تنها پس از تست و بکاپ: `deploy/darma-fresh/apply_legacy_three_expenses_to_dia_v1.sh`؛ بکاپ SQLite و کنترل صحت، پیش از هر اصلاح. هیچ Docker container restart یا تغییر سورس نصب‌شده لازم نیست.
 - تست‌های CI: `tests/test_legacy_three_expense_reallocation_v1.py`. **ثبت در GitHub یا موفقیت CI به معنی اجرای مهاجرت روی دیتابیس زنده نیست.** فقط پس از لاگ موفق سرور اعلام نصب شود.
+
+
+## ۲۷) تخصیص ۶ هزینه مشترک قدیمی به سه کسب‌وکار (در انتظار اجرای VPS)
+- مالک اسناد زیر را با خروجی مستقیم دیتابیس تأیید کرد: `41=1,000,000` (طرح ۲۰۲۶-۱۰-۲۳)، `27=1,500,000` (مالیات ۲۰۲۶-۱۱-۰۸)، `40=1,000,000` (طرح ۲۰۲۶-۱۱-۲۲)، `37=185,000` (دیجی ۲۰۲۶-۱۱-۲۹)، `38=449,000` (پست ۲۰۲۶-۱۱-۲۹) و `39=987,000` (سرور ۲۰۲۶-۱۲-۰۴). همگی با `[مشترک]` مشخص شده، و پیش از اصلاح هیچ تخصیص سه‌تایی نداشتند.
+- مجموع: **۵٬۱۲۱٬۰۰۰ تومان**. مقصد: `dia`, `bodyguard`, `mold`، برای هرکدام دقیقاً **۱٬۷۰۷٬۰۰۰ تومان** با توزیع باقیماندهٔ تقسیم هر سند. دارما سهمی نمی‌گیرد.
+- ابزار `deploy/darma-fresh/allocate_six_shared_expenses_v1.py` با حالت‌های plan/apply و بررسی دقیق شماره، تاریخ، شرح، مبلغ، فعال بودن، نداشتن سهم قبلی، انجام اتمیک، و audit انجام می‌دهد. مبلغ و تاریخ اصل هزینه، موجودی انبار، اسناد فروش/فاکتور/حساب مشتری تغییر نمی‌کند.
+- سه محاسبه گزارش، برای جلوگیری از دوباره‌شماری هزینه مشترکی که اکنون به برندها تخصیص یافته: `consolidated_cash_report_v1.dashboard_snapshot`، `sister_finance_api.business_report_snapshot` و `business_period_report_v1._expenses` با شرط `NOT EXISTS` سهم قبلاً ثبت‌شده اصلاح شده‌اند.
+- استقرار تنها پس از CI و با بررسی نسخه دقیق سرور: `deploy/darma-fresh/allocate_six_shared_expenses_safe_v1.sh`. ابتدا اسکریپت deploy قبلی گزارش را با بکاپ و smoke اجرا می‌کند، بعد plan، بکاپ SQLite، integrity_check، apply و plan مجدد. نتیجه نهایی فقط با خروجی `SUCCESS: SIX HISTORICAL SHARED EXPENSES ALLOCATED TO DIA BODYGUARD MOLD` تأیید می‌شود.
+- اجرای مجدد نباید ۱۸ سهم دوباره ثبت کند. اگر هر سند عوض شده یا قبلاً ناقص تخصیص یافته، کل اصلاح متوقف می‌شود. **ادغام GitHub به معنی اجرای دیتابیس نیست**.

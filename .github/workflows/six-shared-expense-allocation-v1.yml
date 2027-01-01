@@ -1,0 +1,32 @@
+name: Backfill six verified shared expenses to Dia Bodyguard Mold
+on:
+  push:
+    branches: [fix/allocate-six-historical-shared-expenses-1405, dia-darma-fresh]
+    paths:
+      - 'daily_sales_service/consolidated_cash_report_v1.py'
+      - 'daily_sales_service/sister_finance_api.py'
+      - 'daily_sales_service/business_period_report_v1.py'
+      - 'deploy/darma-fresh/allocate_six_shared_expenses_v1.py'
+      - 'deploy/darma-fresh/allocate_six_shared_expenses_safe_v1.sh'
+      - 'tests/test_allocate_six_shared_expenses_v1.py'
+      - '.github/workflows/six-shared-expense-allocation-v1.yml'
+  pull_request:
+    branches: [dia-darma-fresh]
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m compileall -q daily_sales_service deploy/darma-fresh/allocate_six_shared_expenses_v1.py tests/test_allocate_six_shared_expenses_v1.py
+      - run: bash -n deploy/darma-fresh/allocate_six_shared_expenses_safe_v1.sh
+      - run: python -m unittest discover -s tests -p 'test_allocate_six_shared_expenses_v1.py' -v
+      - run: python -m unittest discover -s tests -p 'test_three_business_expense_split_v1.py' -v
+      - run: python -m unittest discover -s tests -p 'test_business_comprehensive_report_v1.py' -v
+      - run: python -m unittest discover -s tests -p 'test_business_period_report_v1.py' -v

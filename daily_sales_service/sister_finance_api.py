@@ -309,6 +309,8 @@ def business_report_snapshot(conn,start,end):
          COALESCE(SUM(amount_toman),0) AS amount
          FROM sister_manual_outgoings WHERE kind='expense' AND category='post'
          AND business_code IS NULL AND item_description LIKE '[مشترک]%'
+         AND NOT EXISTS (SELECT 1 FROM sister_outgoing_split_allocations a
+                         WHERE a.outgoing_id=sister_manual_outgoings.id)
          AND cancelled_at IS NULL AND paid_on>=? AND paid_on<=?""",(start,end)).fetchone()
     known_labels={"mold":"قالب","dia":"دیا","darma":"دارما","bodyguard":"بادیگارد"}
     results=[]
