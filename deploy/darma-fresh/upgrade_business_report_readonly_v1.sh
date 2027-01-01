@@ -118,19 +118,20 @@ try:
     assert "ریز دفتر صندوق" in cash_html
     print("LIVE_EXCEL_CASHBOOK_READ_ONLY_OK")
     from daily_sales_service.engine import fee_unit,settings_for
+    from decimal import Decimal,ROUND_HALF_UP
     cfg=settings_for(db)
     old=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-21")
     new=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-22")
-    assert old["processing"] == new["processing"]
     assert old["commission"] == new["commission"], (old,new)
-    assert new["fee"] >= old["fee"], (old,new)
-    from decimal import Decimal,ROUND_HALF_UP
-    p=Decimal(new["processing"])
-    c=Decimal(new["commission"])
     vat_rate=Decimal(cfg["vat_percent"])/100
+    commission=Decimal(500000)*Decimal(cfg["commission_women"])/100
+    processing=Decimal(500000)*Decimal(cfg["processing_percent"])/100
+    per_leg=max(processing/2,Decimal(cfg["floor_taxable_part"])*(1+vat_rate))
     r=lambda x:int(x.quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-    assert new["fee"] == r(c+p+(c+p)*vat_rate), (cfg,new)
-    print("DIGIKALA_DEY_FULL_PROCESSING_VAT_LIVE_OK")
+    expected=r(commission+per_leg*2+(commission+per_leg)*vat_rate)
+    assert new["fee"] == expected, (cfg,new,expected)
+    assert new["processing"] == r(per_leg*2), (cfg,new)
+    print("DIGIKALA_TWO_FEE_LINES_FROM_DEY_LIVE_OK")
     assert 'name="start"' in html and 'name="end"' in html
     assert 'name="business"' in html and 'name="channel"' in html
     print("LIVE_READ_ONLY_REPORT_RENDER_OK")
@@ -147,4 +148,4 @@ echo "Rollback image: $BACKUP_TAG"
 
 echo "SUCCESS: EXCEL STYLE CASHBOOK READONLY DEPLOYED"
 
-echo "SUCCESS: DIGIKALA FULL PROCESSING VAT FROM 1 DEY 1405 DEPLOYED"
+echo "SUCCESS: DIGIKALA TWO FEE LINES VERIFIED FROM 1 DEY 1405"
