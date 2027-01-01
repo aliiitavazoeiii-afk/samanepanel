@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_sister_manual_outgoings_supplier
   ON sister_manual_outgoings(linked_supplier_id,cancelled_at);
 CREATE TABLE IF NOT EXISTS sister_outgoing_split_allocations (
  outgoing_id INTEGER NOT NULL REFERENCES sister_manual_outgoings(id),
- business_code TEXT NOT NULL CHECK(business_code IN ('darma','bodyguard','mold')),
+ business_code TEXT NOT NULL CHECK(business_code IN ('dia','darma','bodyguard','mold')),
  amount_toman INTEGER NOT NULL CHECK(amount_toman>=0),
  PRIMARY KEY(outgoing_id,business_code)
 );
@@ -58,6 +58,56 @@ def ensure_schema(conn):
     columns={r["name"] for r in conn.execute("PRAGMA table_info(sister_manual_outgoings)")}
     if "item_description" not in columns:
         conn.execute("ALTER TABLE sister_manual_outgoings ADD COLUMN item_description TEXT NOT NULL DEFAULT ''")
+    _allow_dia_split_allocations(conn)
+
+
+def _allow_dia_split_allocations(conn):
+    """Expand the SQLite CHECK for future DIA shares; preserve old Darma splits.
+
+    Existing records and historical business assignments are copied byte-for-byte.
+    The table swap is atomic and idempotent; no outgoing or amount is modified.
+    """
+    row=conn.execute("""SELECT sql FROM sqlite_master
+        WHERE type='table' AND name='sister_outgoing_split_allocations'""").fetchone()
+    if row is None or not row[0]:
+        raise ImportErrorDetail("جدول تقسیم هزینه مشترک پیدا نشد.")
+    ddl="".join(str(row[0]).lower().split())
+    if "'dia'" in ddl:
+        return
+    if "check(business_codein('darma','bodyguard','mold'))" not in ddl:
+        raise ImportErrorDetail("ساختار تقسیم هزینه مشترک ناشناخته است؛ هیچ تغییری انجام نشد.")
+    if conn.in_transaction:
+        raise ImportErrorDetail("تغییر ساختار هزینه نیاز به تراکنش مستقل دارد.")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        original=tuple(conn.execute("""SELECT COUNT(*),
+            COALESCE(SUM(amount_toman),0) FROM sister_outgoing_split_allocations""").fetchone())
+        conn.execute("""CREATE TABLE sister_outgoing_split_allocations_next (
+            outgoing_id INTEGER NOT NULL REFERENCES sister_manual_outgoings(id),
+            business_code TEXT NOT NULL
+              CHECK(business_code IN ('dia','darma','bodyguard','mold')),
+            amount_toman INTEGER NOT NULL CHECK(amount_toman>=0),
+            PRIMARY KEY(outgoing_id,business_code)
+        )""")
+        conn.execute("""INSERT INTO sister_outgoing_split_allocations_next
+            (outgoing_id,business_code,amount_toman)
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations""")
+        copied=tuple(conn.execute("""SELECT COUNT(*),
+            COALESCE(SUM(amount_toman),0) FROM sister_outgoing_split_allocations_next""").fetchone())
+        if original != copied:
+            raise ImportErrorDetail("کنترل تعداد و جمع سهم هزینه‌ها موفق نبود.")
+        conn.execute("DROP TABLE sister_outgoing_split_allocations")
+        conn.execute("""ALTER TABLE sister_outgoing_split_allocations_next
+            RENAME TO sister_outgoing_split_allocations""")
+        conn.execute("""CREATE INDEX IF NOT EXISTS idx_sister_split_outgoing_business
+            ON sister_outgoing_split_allocations(business_code,outgoing_id)""")
+        conn.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
 
 def _clean(value,limit=350):
     result=str(value or "").strip()
@@ -134,7 +184,7 @@ def record_outgoing(conn,purpose,amount,paid_on,request_key,notes="",other_suppl
             # One expense document, three per-business shares; never three
             # outgoing documents or a duplicate global expense.
             base,extra=divmod(value,3)
-            for idx,code in enumerate(("darma","bodyguard","mold")):
+            for idx,code in enumerate(("dia","bodyguard","mold")):
                 conn.execute("""INSERT INTO sister_outgoing_split_allocations
                     (outgoing_id,business_code,amount_toman) VALUES (?,?,?)""",
                     (int(cur.lastrowid),code,base+(1 if idx<extra else 0)))
