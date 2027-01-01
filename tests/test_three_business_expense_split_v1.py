@@ -27,22 +27,22 @@ class ThreeBusinessExpenseSplit(unittest.TestCase):
             business_code="three_post",item_description="هزینه عمومی")
         self.assertEqual(expense_total(self.conn),100000)
         portions=split_expenses_by_business(self.conn)
-        self.assertEqual(portions,{"darma":33334,"bodyguard":33333,"mold":33333})
+        self.assertEqual(portions,{"dia":33334,"bodyguard":33333,"mold":33333})
         self.assertEqual(sum(portions.values()),100000)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM sister_manual_outgoings").fetchone()[0],1)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM sister_outgoing_split_allocations").fetchone()[0],3)
         self.assertEqual(unallocated_summary(self.conn)["outgoings_toman"],0)
         cash={r["code"]:r for r in business_snapshot(self.conn)}
-        for code in ("darma","bodyguard","mold"):
+        for code in ("dia","bodyguard","mold"):
             self.assertEqual(cash[code]["outflow"],portions[code])
-        self.assertEqual(cash["dia"]["outflow"],0)
+        self.assertEqual(cash["darma"]["outflow"],0)
         report=business_report_snapshot(self.conn,self.day,self.day)
         self.assertEqual({r["code"]:r["other_expenses"] for r in report["businesses"]},
-          {"dia":0,**portions})
+          {"darma":0,**portions})
         self.assertEqual(report["net_profit_after_shared_post"],-100000)
         report2=dashboard_snapshot(self.conn)
         self.assertEqual({r["code"]:r["operating_expenses"] for r in report2["boxes"]},
-          {"dia":0,**portions})
+          {"darma":0,**portions})
         cancel_outgoing(self.conn,outgoing)
         self.assertEqual(expense_total(self.conn),0)
         self.assertEqual(split_expenses_by_business(self.conn),{})
@@ -52,7 +52,7 @@ class ThreeBusinessExpenseSplit(unittest.TestCase):
         record_outgoing(self.conn,"expense:post",90000,self.day,"three-post",
             business_code="three_post",item_description="ارسال")
         self.assertEqual(split_expenses_by_business(self.conn),
-             {"darma":30000,"bodyguard":30000,"mold":30000})
+             {"dia":30000,"bodyguard":30000,"mold":30000})
         page=page_payments(self.conn).body.decode()
         self.assertIn('value="three_post"',page)
         self.assertIn("هر سه بیزینس",page)
@@ -74,6 +74,71 @@ class ThreeBusinessExpenseSplit(unittest.TestCase):
             record_outgoing(self.conn,"supplier:dia",60000,self.day,"bad-supplier",business_code="three_post")
         with self.assertRaises(ImportErrorDetail):
             record_outgoing(self.conn,"expense:post",60000,self.day,"darma-post",business_code="darma")
+
+    def test_historical_darma_allocations_survive_schema_upgrade(self):
+        from daily_sales_service.sister_outgoings import ensure_schema
+        outgoing=record_outgoing(self.conn,"expense:current",100000,self.day,
+            "legacy-three-shares",business_code="three_post",item_description="Old")
+        # Mimic an old document that was divided between Darma, Bodyguard and Mold.
+        self.conn.execute("""UPDATE sister_outgoing_split_allocations
+            SET business_code='darma' WHERE outgoing_id=? AND business_code='dia'""",
+            (outgoing,))
+        before=[tuple(x) for x in self.conn.execute("""
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations ORDER BY business_code""")]
+        ensure_schema(self.conn)
+        ensure_schema(self.conn)  # Idempotent startup, no historical reassignment.
+        after=[tuple(x) for x in self.conn.execute("""
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations ORDER BY business_code""")]
+        self.assertEqual(before,after)
+        self.assertEqual(split_expenses_by_business(self.conn),
+            {"darma":33334,"bodyguard":33333,"mold":33333})
+
+    def test_real_legacy_check_constraint_is_upgraded_without_changing_rows(self):
+        from daily_sales_service.sister_outgoings import ensure_schema
+        old=record_outgoing(self.conn,"expense:current",99000,self.day,
+            "legacy-darma-document",business_code="three_post",
+            item_description="historical split")
+        self.conn.execute("""UPDATE sister_outgoing_split_allocations
+            SET business_code='darma' WHERE outgoing_id=? AND business_code='dia'""",
+            (old,))
+        prior=[tuple(row) for row in self.conn.execute("""
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations ORDER BY outgoing_id,business_code""")]
+        self.conn.execute("DROP TABLE sister_outgoing_split_allocations")
+        self.conn.execute("""CREATE TABLE sister_outgoing_split_allocations (
+            outgoing_id INTEGER NOT NULL REFERENCES sister_manual_outgoings(id),
+            business_code TEXT NOT NULL
+              CHECK(business_code IN ('darma','bodyguard','mold')),
+            amount_toman INTEGER NOT NULL CHECK(amount_toman>=0),
+            PRIMARY KEY(outgoing_id,business_code))""")
+        self.conn.executemany("""INSERT INTO sister_outgoing_split_allocations
+            (outgoing_id,business_code,amount_toman) VALUES (?,?,?)""",prior)
+        ensure_schema(self.conn)
+        after=[tuple(row) for row in self.conn.execute("""
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations ORDER BY outgoing_id,business_code""")]
+        self.assertEqual(after,prior)
+        self.assertIn("'dia'",self.conn.execute("""SELECT sql FROM sqlite_master
+            WHERE name='sister_outgoing_split_allocations'""").fetchone()[0])
+        ensure_schema(self.conn)
+        self.assertEqual(after,[tuple(row) for row in self.conn.execute("""
+            SELECT outgoing_id,business_code,amount_toman
+            FROM sister_outgoing_split_allocations ORDER BY outgoing_id,business_code""")])
+        record_outgoing(self.conn,"expense:current",30000,self.day,
+            "new-dia-shares-after-upgrade",business_code="three_post")
+        self.assertEqual(split_expenses_by_business(self.conn),
+            {"darma":33000,"bodyguard":43000,"mold":43000,"dia":10000})
+
+    def test_shared_expense_split_remainder_and_totals(self):
+        outgoing=record_outgoing(self.conn,"expense:current",100001,self.day,
+            "shared-remainder",business_code="three_post",item_description="New")
+        shares=split_expenses_by_business(self.conn)
+        self.assertEqual(shares,{"dia":33334,"bodyguard":33334,"mold":33333})
+        self.assertEqual(sum(shares.values()),100001)
+        self.assertEqual(self.conn.execute("""SELECT amount_toman FROM sister_manual_outgoings
+            WHERE id=?""",(outgoing,)).fetchone()[0],100001)
 
     def test_legacy_unallocated_post_remains_unchanged(self):
         record_outgoing(self.conn,"expense:post",120000,self.day,"legacy-shared",

@@ -1,7 +1,7 @@
 name: Three-business current expense split tests
 on:
   push:
-    branches: [dia-darma-fresh]
+    branches: [dia-darma-fresh, feature/shared-expense-dia-bodyguard-mold-1405]
     paths:
       - 'daily_sales_service/sister_outgoings.py'
       - 'daily_sales_service/sister_business_cash_v1.py'
@@ -9,7 +9,10 @@ on:
       - 'daily_sales_service/sister_finance_api.py'
       - 'daily_sales_service/consolidated_cash_report_v1.py'
       - 'tests/test_three_business_expense_split_v1.py'
+      - 'deploy/darma-fresh/upgrade_three_business_expense_v2.sh'
       - '.github/workflows/three-business-expense-split-v1.yml'
+  pull_request:
+    branches: [dia-darma-fresh]
   workflow_dispatch:
 jobs:
   three-business:
@@ -22,4 +25,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r deploy/darma-fresh/requirements.sister-sales.txt
+      - run: python -m compileall -q daily_sales_service tests/test_three_business_expense_split_v1.py
+      - run: bash -n deploy/darma-fresh/upgrade_three_business_expense_v2.sh
       - run: python -m unittest discover -s tests -p test_three_business_expense_split_v1.py -v
+      - run: python -m unittest discover -s tests -p test_business_period_report_v1.py -v
+      - run: python -m unittest discover -s tests -p test_business_comprehensive_report_v1.py -v

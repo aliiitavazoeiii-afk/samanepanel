@@ -79,7 +79,7 @@ def page_payments(conn):
     body+='<option value="">انتخاب کسب‌وکار</option>'
     for code,label in BUSINESSES:
         body+='<option value="'+e(code)+'">'+e(label)+'</option>'
-    body+='<option value="three_post">هر سه بیزینس (دارما، بادیگارد، هولدر)</option>'
+    body+='<option value="three_post">هر سه بیزینس (دیا، بادیگارد، قالب)</option>'
     body+='</select></div></div>'
     body+='<div id="business-outgoing-details" hidden style="margin-top:20px">'
     body+='<div class="m2-card" style="border-color:#4a7895"><h3 id="business-outgoing-title">جزئیات پرداخت</h3>'
@@ -97,7 +97,7 @@ def page_payments(conn):
     body+='<div><label>توضیحات بیشتر (اختیاری)</label><input name="notes" maxlength="350" placeholder="شماره سفارش، نام فروشنده یا توضیح تکمیلی"></div>'
     body+='</div><div style="margin-top:16px"><button class="m2-btn" type="submit">ثبت این پرداخت</button></div>'
     body+='</div></div></form>'
-    body+='<p class="m2-hint">«هر سه بیزینس» هر هزینه جاری را یک بار ثبت و مبلغ آن را سه قسمت مساوی بین دارما، بادیگارد و هولدر تقسیم می‌کند؛ دیا شامل این گزینه نیست. انتخاب تکی فقط از همان بیزینس کم می‌کند. هزینه پست نیز یکی از هزینه‌های جاری است.</p>'
+    body+='<p class="m2-hint">«هر سه بیزینس» هر هزینه جاری را یک بار ثبت و مبلغ آن را سه قسمت مساوی بین دیا، بادیگارد و قالب تقسیم می‌کند؛ دارما شامل این گزینه نیست. انتخاب تکی فقط از همان بیزینس کم می‌کند. هزینه پست نیز یکی از هزینه‌های جاری است.</p>'
     body+='</section>'
     body+=r'''<script>(function(){
       var f=document.getElementById("business-outgoing-form");
@@ -128,7 +128,7 @@ def page_payments(conn):
         for r in rows:
             cat=r.get("business_code")
             splits=conn.execute("SELECT business_code,amount_toman FROM sister_outgoing_split_allocations WHERE outgoing_id=? ORDER BY business_code",(r["id"],)).fetchall()
-            label=("هر سه بیزینس: دارما، بادیگارد، هولدر" if splits else ("پست مشترک قدیمی (تخصیص‌نیافته)" if cat is None and r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]") else BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته")))
+            label=("هر سه بیزینس: "+"، ".join(BUSINESS_NAMES.get(x["business_code"],x["business_code"]) for x in splits) if splits else ("پست مشترک قدیمی (تخصیص‌نیافته)" if cat is None and r["kind"]=="expense" and r["category"]=="post" and str(r.get("item_description") or "").startswith("[مشترک]") else BUSINESS_NAMES.get(cat,"قدیمی / تخصیص‌نیافته")))
             purpose=expenses.get(r["category"],"پرداخت تأمین‌کننده از سوابق قدیمی")
             body+='<tr><td>'+jlabel(r["paid_on"])+'</td><td>'+e(label)+(' · '+ ' / '.join(e(BUSINESS_NAMES.get(x["business_code"],x["business_code"]))+': '+fmt(x["amount_toman"]) for x in splits) if splits else '')+'</td><td>'+e(purpose)+'</td><td>'+e(r.get("item_description") or "—")+'</td><td>'+fmt(r["amount_toman"])+'</td><td>'+e(r["notes"])+'</td><td>'
             if r["cancelled_at"]:
