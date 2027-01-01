@@ -20,9 +20,10 @@ def _error(exc):
     return render_error(exc)
 
 @router.get(ROOT+"/finance/business-cash")
-def cashbox(conn=Depends(conn_dep)):
+def cashbox(business:str="dia",conn=Depends(conn_dep)):
     from .sister_business_cash_ui_v1 import page_cashbox
-    return page_cashbox(conn)
+    try:return page_cashbox(conn,business=business)
+    except (ImportErrorDetail,ValueError) as exc:return _error(exc)
 
 @router.post(ROOT+"/finance/business-cash/operation")
 def cashbox_operation(business_code:str=Form(...),kind:str=Form(...),purpose:str=Form(...),
