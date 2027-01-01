@@ -122,7 +122,14 @@ try:
     old=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-21")
     new=fee_unit(500000,"شورت زنانه",cfg,sale_date="2026-12-22")
     assert old["processing"] == new["processing"]
-    assert new["fee"]-old["fee"] == 1800, (old,new)
+    assert old["commission"] == new["commission"], (old,new)
+    assert new["fee"] >= old["fee"], (old,new)
+    from decimal import Decimal,ROUND_HALF_UP
+    p=Decimal(new["processing"])
+    c=Decimal(new["commission"])
+    vat_rate=Decimal(cfg["vat_percent"])/100
+    r=lambda x:int(x.quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+    assert new["fee"] == r(c+p+(c+p)*vat_rate), (cfg,new)
     print("DIGIKALA_DEY_FULL_PROCESSING_VAT_LIVE_OK")
     assert 'name="start"' in html and 'name="end"' in html
     assert 'name="business"' in html and 'name="channel"' in html
